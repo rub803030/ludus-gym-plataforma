@@ -52,6 +52,8 @@ jobs:
           flyctl status --app ludus-gym-plataforma-api || true
           echo '--- machine ---'
           flyctl machine status 845d22b2e4ee48 --app ludus-gym-plataforma-api || true
+          echo '--- logs ---'
+          flyctl logs --app ludus-gym-plataforma-api --lines 80 || true
           echo '--- secret names ---'
           flyctl secrets list --app ludus-gym-plataforma-api | sed 's/│.*//' | sed 's/^ *//;s/ *$//' || true
         env:
