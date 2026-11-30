@@ -35,7 +35,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     path: '/',
   }
 
-  app.post('/api/auth/web/login', async (req, reply) => {
+  app.post('/api/auth/web/login', {
+    config: { rateLimit: { max: 10, timeWindow: '15 minutes' } },
+  }, async (req, reply) => {
     const body = parse(webLoginSchema, req.body)
     const result = await loginWeb(body.email, body.password)
     const sessionId = randomUUID()
@@ -48,7 +50,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     return { principal: result.principal, csrfToken }
   })
 
-  app.post('/api/auth/mobile/login', async (req) => {
+  app.post('/api/auth/mobile/login', {
+    config: { rateLimit: { max: 10, timeWindow: '15 minutes' } },
+  }, async (req) => {
     const body = parse(mobileLoginSchema, req.body)
     const device = parse(deviceSchema, req.body)
     const result = await loginMember(body.email, body.password, device.deviceId ?? 'ludus-android')
@@ -74,7 +78,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     return resendVerification(body.email, body.platform ?? 'web')
   })
 
-  app.post('/api/auth/refresh', async (req, reply) => {
+  app.post('/api/auth/refresh', {
+    config: { rateLimit: { max: 30, timeWindow: '15 minutes' } },
+  }, async (req, reply) => {
     const bodyRaw = req.body as Record<string, unknown> | undefined
     const token = bodyRaw?.['refreshToken'] ?? req.cookies['ludus_refresh']
     const result = await rotateRefresh(parse(refreshSchema, { refreshToken: token }).refreshToken)

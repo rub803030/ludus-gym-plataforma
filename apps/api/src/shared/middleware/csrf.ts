@@ -35,9 +35,9 @@ export function signCsrf(secret: string, sessionId: string): string {
 export function csrfGuard() {
   return async (req: FastifyRequest, _reply: FastifyReply): Promise<void> => {
     if (!MUTATIONS.has(req.method)) return
-    // Las apps móvil usan Bearer + x-platform; el navegador usa cookies.
+    // Solo las apps móvil declaradas usan Bearer; el navegador usa cookies
+    // y NO puede evadir CSRF añadiendo un header Authorization cualquiera.
     if (req.headers['x-platform'] === 'mobile') return
-    if (req.headers.authorization?.startsWith('Bearer ')) return
     if (PUBLIC_MUTATIONS.has(req.url.split('?')[0] ?? '')) return
     const token = req.headers['x-csrf-token']
     const sessionId = req.cookies['ludus_sid']

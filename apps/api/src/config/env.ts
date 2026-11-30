@@ -60,6 +60,28 @@ export const envSchema = z.object({
   }
   if (value.NODE_ENV !== 'production') return
 
+  const secretFields = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'QR_HMAC_SECRET', 'CSRF_SECRET'] as const
+  const usedSecrets = new Map<string, string>()
+  for (const field of secretFields) {
+    const secret = value[field]
+    const previous = usedSecrets.get(secret)
+    if (previous) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} no puede repetir el valor de ${previous}`,
+      })
+    }
+    usedSecrets.set(secret, field)
+    if (/replace-with|change-me|^test-/i.test(secret)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} parece un valor de ejemplo; debe ser aleatorio`,
+      })
+    }
+  }
+
   const origin = new URL(value.CORS_ORIGIN)
   if (origin.protocol !== 'https:') {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CORS_ORIGIN'], message: 'CORS_ORIGIN debe usar HTTPS en producción' })

@@ -6,11 +6,11 @@ function productionEnv(overrides: Record<string, unknown> = {}) {
     NODE_ENV: 'production',
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/ludus',
     DIRECT_URL: 'postgresql://user:pass@localhost:5432/ludus',
-    JWT_ACCESS_SECRET: 'a'.repeat(32),
-    JWT_REFRESH_SECRET: 'b'.repeat(32),
-    QR_HMAC_SECRET: 'c'.repeat(32),
+    JWT_ACCESS_SECRET: 'a'.repeat(64),
+    JWT_REFRESH_SECRET: 'b'.repeat(64),
+    QR_HMAC_SECRET: 'c'.repeat(64),
     FIELD_ENCRYPTION_KEY: `base64:${Buffer.alloc(32, 1).toString('base64')}`,
-    CSRF_SECRET: 'd'.repeat(32),
+    CSRF_SECRET: 'd'.repeat(64),
     CORS_ORIGIN: 'https://ludus.example.com',
     WEB_APP_URL: 'https://ludus.example.com',
     S3_ENDPOINT: 'https://s3.example.com',
@@ -38,6 +38,16 @@ describe('validación de seguridad de entorno en producción', () => {
 
   it('rechaza endpoint S3 sin HTTPS', () => {
     const parsed = envSchema.safeParse(productionEnv({ S3_ENDPOINT: 'http://s3.example.com' }))
+    expect(parsed.success).toBe(false)
+  })
+
+  it('rechaza secretos repetidos entre JWT, QR y CSRF', () => {
+    const parsed = envSchema.safeParse(productionEnv({ CSRF_SECRET: 'a'.repeat(64) }))
+    expect(parsed.success).toBe(false)
+  })
+
+  it('rechaza secretos de ejemplo en producción', () => {
+    const parsed = envSchema.safeParse(productionEnv({ JWT_ACCESS_SECRET: 'replace-with-example-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }))
     expect(parsed.success).toBe(false)
   })
 })

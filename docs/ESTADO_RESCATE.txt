@@ -153,11 +153,20 @@ G4. QA REAL - PARCIAL / BLOQUEANTE
     pasaron testDebugUnitTest y lintDebug, y assembleRelease genero APK firmada
     (v2, RSA 2048, CN=Ludus GYM). Copia local:
     C:\Users\rubnl\Downloads\ludus-gym-v0.2.0-r5.apk
-    SHA-256 E014F29724A67E70046255BF0929399DE975D859EBBA166BBFFD834F63CB2DA7
+    SHA-256 4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9
     No se publica en Play Store. iOS sigue en espera.
     Pendiente ademas: socio en dos gyms, QR cross-gym, aforo concurrente,
     cobro duplicado, reembolso, folios concurrentes, reenvio, tokens
     reutilizados, login MEMBER-only y offline sync.
+    Endurecimiento de seguridad aplicado y verificado el 2026-11-30:
+      - secretos JWT/QR/CSRF deben ser distintos y no placeholders en prod
+        (2 tests nuevos); se conserva el minimo de 32 bytes por frase secreta.
+      - CSRF ya no se evada con solo Authorization: Bearer; Android e iOS
+        envian x-platform: mobile (test nuevo).
+      - rate limit por ruta: login web/movil 10 por 15 min, refresh 30 por 15 min.
+      - auditoria de secretos en el repo: 0 secretos reales rastreados; solo
+        credenciales ficticias de tests/localhost; .env* ignorados.
+    pnpm typecheck, pnpm test (56/56), pnpm lint y pnpm build en verde.
 
 G5. iOS - EN ESPERA (no bloquea el resto, segun decision del responsable)
     - LudusGYM.xcodeproj sigue ilegible para Xcode (exit 74).

@@ -68,10 +68,20 @@ S-02    WS suscrito a otro gym es rechazado       Pendiente staging
 S-03    access:granted solo en sala del gym       Pendiente staging
 S-04    X-Forwarded-For falsificado no evada      Pendiente staging
 S-05    S3 HTTP o claves iguales en produccion    Falla cerrado - Ejecutado (4 tests)
-S-06    Secretos verificados por nombre/digest    Pendiente rotacion del responsable
+S-06    Secretos verificados por nombre/digest    BLOQUEADO: Fly responde trial caducado
+        (run 46346864522); sin cambio de digest confirmado
 S-07    /admin/gyms solo ADMIN                    Ejecutado (gate servidor + requireAdmin)
 S-08    Matriz RBAC unica (@ludus/shared)         Ejecutado (typecheck + build)
 S-09    /health/ready degrada sin BD/Redis        Ejecutado (4 tests); falta en vivo
+S-10    Secretos JWT/QR/CSRF distintos y no       Ejecutado (2 tests nuevos en
+        placeholders en produccion                env-security.spec.ts)
+S-11    CSRF no evadable con solo Bearer           Ejecutado (test nuevo); Android e iOS
+        envian x-platform: mobile; web usa cookies + token
+S-12    Rate limit de login y refresh             Ejecutado: 10/15 min por login,
+        30/15 min refresh; global 120/min con Redis
+S-13    Auditoria de secretos en el repo           Ejecutado: 0 secretos reales rastreados;
+        solo credenciales ficticias de test/localhost;
+        .env/.env.local ignorados por git
 
 --------------------------------------------------------------------------------
 4. MIGRACIONES (archivos listos, NO aplicados)
@@ -148,9 +158,10 @@ M-03    APK firmada versionCode=5                  OK - assembleRelease BUILD SU
         Firma verificada con apksigner: v2=true, 1 firmante, RSA 2048,
         CN=Ludus GYM, cert SHA-256 ac0ac7ce2f79670e7898671da1990ce08bb04673af77df3d33bce79e192a88fb
         aapt: package=com.ludus.gym versionCode=5 versionName=0.2.0
+        El cliente Android envia x-platform: mobile para el guard CSRF estricto.
 M-04    SHA-256 documentado                        OK
         APK SHA-256:
-        E014F29724A67E70046255BF0929399DE975D859EBBA166BBFFD834F63CB2DA7
+        4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9
         Tamano: 25079987 bytes
 M-05    iOS xcodebuild test/archive                 Bloqueado: sin macOS/Xcode;
                                                     LudusGYM.xcodeproj danado (exit 74)

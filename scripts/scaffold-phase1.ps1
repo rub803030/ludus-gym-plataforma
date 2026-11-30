@@ -170,11 +170,11 @@ WEB_PORT=3000
 DATABASE_URL=postgresql://postgres:CHANGE_ME@localhost:5432/ludus_gym
 DIRECT_URL=postgresql://postgres:CHANGE_ME@localhost:5432/ludus_gym
 REDIS_URL=redis://localhost:6379
-JWT_ACCESS_SECRET=replace-with-32-byte-random-secret
-JWT_REFRESH_SECRET=replace-with-different-32-byte-secret
-QR_HMAC_SECRET=replace-with-32-byte-qr-secret
+JWT_ACCESS_SECRET=replace-with-64-hex-chars-from-32-random-bytes
+JWT_REFRESH_SECRET=replace-with-another-64-hex-chars-from-32-random-bytes
+QR_HMAC_SECRET=replace-with-64-hex-chars-from-32-random-bytes-qr
 FIELD_ENCRYPTION_KEY=base64:32-byte-key-for-aes-256-gcm
-CSRF_SECRET=replace-with-32-byte-csrf-secret
+CSRF_SECRET=replace-with-64-hex-chars-from-32-random-bytes-csrf
 S3_ENDPOINT=http://localhost:9000
 S3_REGION=us-east-1
 S3_BUCKET=ludus-gym
@@ -290,11 +290,11 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ludus_gym_test
       REDIS_URL: redis://localhost:6379
-      JWT_ACCESS_SECRET: test-access-secret-at-least-32-bytes
-      JWT_REFRESH_SECRET: test-refresh-secret-at-least-32-bytes
-      QR_HMAC_SECRET: test-qr-secret-at-least-32-bytes
+      JWT_ACCESS_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      JWT_REFRESH_SECRET: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      QR_HMAC_SECRET: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
       FIELD_ENCRYPTION_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      CSRF_SECRET: test-csrf-secret-at-least-32-bytes
+      CSRF_SECRET: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -563,11 +563,11 @@ New-File 'apps/api/tsconfig.json' @'
 New-File 'apps/api/.env.example' @'
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/ludus_gym
 REDIS_URL=redis://localhost:6379
-JWT_ACCESS_SECRET=replace-with-32-byte-random-secret
-JWT_REFRESH_SECRET=replace-with-different-32-byte-secret
-QR_HMAC_SECRET=replace-with-32-byte-qr-secret
+JWT_ACCESS_SECRET=replace-with-64-hex-chars-from-32-random-bytes
+JWT_REFRESH_SECRET=replace-with-another-64-hex-chars-from-32-random-bytes
+QR_HMAC_SECRET=replace-with-64-hex-chars-from-32-random-bytes-qr
 FIELD_ENCRYPTION_KEY=base64:32-byte-key
-CSRF_SECRET=replace-with-32-byte-csrf-secret
+CSRF_SECRET=replace-with-64-hex-chars-from-32-random-bytes-csrf
 '@
 New-File 'apps/api/src/config/env.ts' @'
 import { z } from 'zod'
