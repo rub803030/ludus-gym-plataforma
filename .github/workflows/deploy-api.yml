@@ -12,6 +12,7 @@ on:
           - deploy
           - verify-secrets
           - diagnose
+          - inspect-vercel
 
 jobs:
   deploy:
@@ -41,6 +42,26 @@ jobs:
           flyctl secrets list --app ludus-gym-plataforma-api | sed 's/│.*//' | sed 's/^ *//;s/ *$//' || true
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Inspeccionar variables de Vercel por digest
+        if: inputs.mode == 'inspect-vercel'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/env?teamId=$VERCEL_ORG_ID" > /tmp/vercel-env.json
+          node -e '
+            const fs=require("fs"), c=require("crypto");
+            const j=JSON.parse(fs.readFileSync("/tmp/vercel-env.json","utf8"));
+            for (const e of j.envs || []) {
+              if (!/^(S3_|SMTP_|RESEND_API_KEY|JWT_|CSRF_SECRET|QR_HMAC_SECRET|FIELD_ENCRYPTION_KEY)/.test(e.key)) continue;
+              const v=String(e.value || "");
+              const d=v ? c.createHash("sha256").update(v).digest("hex").slice(0,16) : "VACIO";
+              console.log(e.key+"="+d);
+            }
+          '
 
       - name: Desplegar API y aplicar migraciones SQL
         if: inputs.mode == 'deploy'
