@@ -32,7 +32,7 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
-          flyctl resume ludus-gym-plataforma-api || true
+          flyctl scale count 1 --app ludus-gym-plataforma-api
           flyctl status --app ludus-gym-plataforma-api
 
       - name: Verificar digests de secretos sensibles
@@ -50,6 +50,8 @@ jobs:
           flyctl apps list
           echo '--- status ---'
           flyctl status --app ludus-gym-plataforma-api || true
+          echo '--- machine ---'
+          flyctl machine status 845d22b2e4ee48 --app ludus-gym-plataforma-api || true
           echo '--- secret names ---'
           flyctl secrets list --app ludus-gym-plataforma-api | sed 's/│.*//' | sed 's/^ *//;s/ *$//' || true
         env:
