@@ -29,6 +29,8 @@ export const envSchema = z.object({
   FIELD_ENCRYPTION_KEY: z.string().startsWith('base64:'),
   CSRF_SECRET: z.string().min(32),
   CORS_ORIGIN: z.string().url().default('http://localhost:3000'),
+  // `database` guarda los archivos en Postgres; `s3` usa un proveedor externo.
+  STORAGE_DRIVER: z.enum(['s3', 'database']).default('s3'),
   S3_ENDPOINT: z.string().url().default('http://localhost:9000'),
   S3_REGION: z.string().default('us-east-1'),
   S3_BUCKET: z.string().default('ludus-gym'),
@@ -92,16 +94,18 @@ export const envSchema = z.object({
   if (!value.DIRECT_URL) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DIRECT_URL'], message: 'DIRECT_URL es obligatorio en producción para migraciones' })
   }
-  if (value.S3_ACCESS_KEY === 'minioadmin' || value.S3_SECRET_KEY === 'minioadmin' || value.S3_ACCESS_KEY === value.S3_SECRET_KEY) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['S3_ACCESS_KEY'],
-      message: 'En producción S3_ACCESS_KEY y S3_SECRET_KEY deben estar configuradas y ser distintas',
-    })
-  }
-  const s3Endpoint = new URL(value.S3_ENDPOINT)
-  if (s3Endpoint.protocol !== 'https:') {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['S3_ENDPOINT'], message: 'S3_ENDPOINT debe usar HTTPS en producción' })
+  if (value.STORAGE_DRIVER === 's3') {
+    if (value.S3_ACCESS_KEY === 'minioadmin' || value.S3_SECRET_KEY === 'minioadmin' || value.S3_ACCESS_KEY === value.S3_SECRET_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['S3_ACCESS_KEY'],
+        message: 'En producción S3_ACCESS_KEY y S3_SECRET_KEY deben estar configuradas y ser distintas',
+      })
+    }
+    const s3Endpoint = new URL(value.S3_ENDPOINT)
+    if (s3Endpoint.protocol !== 'https:') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['S3_ENDPOINT'], message: 'S3_ENDPOINT debe usar HTTPS en producción' })
+    }
   }
   let rotatingAccounts: SmtpAccount[] = []
   if (value.SMTP_ACCOUNTS.trim()) {

@@ -11,6 +11,7 @@ const migrations = [
   '0011_payment_stability.sql',
   '0012_security_hardening.sql',
   '0013_access_events_tenant.sql',
+  '0014_storage_objects.sql',
 ]
 
 function statements(sql) {

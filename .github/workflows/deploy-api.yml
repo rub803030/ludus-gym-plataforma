@@ -20,6 +20,7 @@ on:
           - probe-s3-digests
           - probe-s3-access
           - inspect-fly-plan-api
+          - set-storage-driver
 
 jobs:
   deploy:
@@ -169,6 +170,14 @@ jobs:
           S3_ACCESS_KEY_NEW: ${{ secrets.S3_ACCESS_KEY_NEW }}
           S3_SECRET_KEY_NEW: ${{ secrets.S3_SECRET_KEY_NEW }}
         run: node apps/api/scripts/probe-s3-endpoints.mjs
+
+      - name: Fijar almacenamiento en base de datos en Fly
+        if: inputs.mode == 'set-storage-driver'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl secrets set --app ludus-gym-plataforma-api STORAGE_DRIVER=database
+          flyctl secrets list --app ludus-gym-plataforma-api | grep -E 'NAME|STORAGE_DRIVER'
 
       - name: Inspeccionar API GraphQL de Fly para cambio de plan
         if: inputs.mode == 'inspect-fly-plan-api'

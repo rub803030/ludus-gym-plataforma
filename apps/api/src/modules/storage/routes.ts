@@ -1,9 +1,10 @@
-import { createHash, createHmac, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { loadEnv } from '../../config/env.js'
 import { prisma } from '../../shared/database/prisma.js'
 import { DomainError } from '../../shared/errors/domain-error.js'
+import { gymIdOf } from '../../shared/middleware/gym-context.js'
 import { getPrincipal } from '../../shared/middleware/request-context.js'
 import { requireAuth } from '../../shared/http.js'
 
@@ -24,8 +25,23 @@ const MAGIC: Record<string, string[]> = {
   'application/pdf': ['25504446'],
 }
 
+const UPLOAD_TTL_MS = 15 * 60 * 1000
+
 function hmac(key: Buffer | string, data: string): string {
   return createHmac('sha256', key).update(data).digest('hex')
+}
+
+function signatureMatches(expected: string, received: string): boolean {
+  const a = Buffer.from(expected, 'hex')
+  const b = Buffer.from(received, 'hex')
+  return a.length === b.length && a.length === 32 && timingSafeEqual(a, b)
+}
+
+function matchesMagic(buffer: Buffer, mimeType: string): boolean {
+  const prefixes = MAGIC[mimeType] ?? []
+  if (prefixes.length === 0) return false
+  const header = buffer.subarray(0, 16).toString('hex').toLowerCase()
+  return prefixes.some((prefix) => header.startsWith(prefix))
 }
 
 function presignPut(endpoint: string, bucket: string, region: string, accessKey: string, secretKey: string, key: string, contentType: string): string {
@@ -77,14 +93,9 @@ export async function registerStorageRoutes(app: FastifyInstance): Promise<void>
     }
     const principal = getPrincipal(req)
     const extension = body.fileName.split('.').pop()?.toLowerCase() ?? 'bin'
-    const objectKey = `${principal.gymId}/${body.purpose}/${randomUUID()}.${extension}`
+    const objectKey = `${gymIdOf(req)}/${body.purpose}/${randomUUID()}.${extension}`
     const env = loadEnv()
-    const endpoint = env.S3_ENDPOINT
-    const bucket = env.S3_BUCKET
-    const region = env.S3_REGION
-    const accessKey = env.S3_ACCESS_KEY
-    const secretKey = env.S3_SECRET_KEY
-    const uploadUrl = presignPut(endpoint, bucket, region, accessKey, secretKey, objectKey, mimeType)
+    const sha256 = body.sha256.toLowerCase()
 
     await prisma.upload.create({
       data: {
@@ -93,18 +104,107 @@ export async function registerStorageRoutes(app: FastifyInstance): Promise<void>
         objectKey,
         mimeType,
         sizeBytes: body.sizeBytes,
-        sha256: body.sha256.toLowerCase(),
+        sha256,
         purpose: body.purpose,
       },
     })
+
+    if (env.STORAGE_DRIVER === 'database') {
+      const expires = Date.now() + UPLOAD_TTL_MS
+      const signature = hmac(env.CSRF_SECRET, `${objectKey}|${expires}|${sha256}`)
+      const uploadUrl = `/api/uploads/store/${encodeURIComponent(objectKey)}?expires=${expires}&signature=${signature}`
+      reply.code(201)
+      return {
+        uploadUrl,
+        url: uploadUrl,
+        objectKey,
+        key: objectKey,
+        publicUrl: `/api/uploads/files/${encodeURIComponent(objectKey)}`,
+        expiresIn: 900,
+        driver: 'database',
+      }
+    }
+
+    const uploadUrl = presignPut(
+      env.S3_ENDPOINT,
+      env.S3_BUCKET,
+      env.S3_REGION,
+      env.S3_ACCESS_KEY,
+      env.S3_SECRET_KEY,
+      objectKey,
+      mimeType,
+    )
     reply.code(201)
     return {
       uploadUrl,
       url: uploadUrl,
       objectKey,
       key: objectKey,
-      publicUrl: `${endpoint}/${bucket}/${objectKey}`,
+      publicUrl: `${env.S3_ENDPOINT}/${env.S3_BUCKET}/${objectKey}`,
       expiresIn: 900,
+      driver: 's3',
     }
+  })
+
+  // Subida directa para el modo `database`. La URL está firmada con CSRF_SECRET
+  // y expira en 15 minutos; no requiere sesión, pero sí el guard CSRF global.
+  app.put('/api/uploads/store/:key', async (req, reply) => {
+    const env = loadEnv()
+    if (env.STORAGE_DRIVER !== 'database') {
+      throw new DomainError('NOT_FOUND', 'Ruta no disponible', 404)
+    }
+    const key = (req.params as { key?: string }).key ?? ''
+    const { expires, signature } = (req.query ?? {}) as { expires?: string; signature?: string }
+    const expiresAt = Number(expires)
+    if (!Number.isSafeInteger(expiresAt) || expiresAt < Date.now() || expiresAt > Date.now() + UPLOAD_TTL_MS + 60_000) {
+      throw new DomainError('VALIDATION_ERROR', 'La URL de subida expiró', 400)
+    }
+    const upload = await prisma.upload.findUnique({ where: { objectKey: key } })
+    if (!upload) throw new DomainError('NOT_FOUND', 'Subida no encontrada', 404)
+    const expected = hmac(env.CSRF_SECRET, `${key}|${expiresAt}|${upload.sha256}`)
+    if (typeof signature !== 'string' || !signatureMatches(expected, signature)) {
+      throw new DomainError('FORBIDDEN', 'Firma de subida inválida', 403)
+    }
+    if (!Buffer.isBuffer(req.body)) {
+      throw new DomainError('VALIDATION_ERROR', 'Se esperaba el archivo en el cuerpo', 400)
+    }
+    const buffer = req.body
+    if (buffer.length !== upload.sizeBytes || buffer.length > 15 * 1024 * 1024) {
+      throw new DomainError('VALIDATION_ERROR', 'El tamaño del archivo no coincide', 413)
+    }
+    if (createHash('sha256').update(buffer).digest('hex') !== upload.sha256) {
+      throw new DomainError('VALIDATION_ERROR', 'El hash del archivo no coincide', 415)
+    }
+    if (!matchesMagic(buffer, upload.mimeType)) {
+      throw new DomainError('VALIDATION_ERROR', 'El contenido del archivo no coincide con el tipo declarado', 415)
+    }
+    await prisma.storageObject.create({
+      data: {
+        key,
+        data: buffer,
+        mimeType: upload.mimeType,
+        sizeBytes: upload.sizeBytes,
+        sha256: upload.sha256,
+      },
+    })
+    reply.code(201)
+    return { objectKey: key, key, driver: 'database' }
+  })
+
+  // Descarga autenticada y aislada por gimnasio activo.
+  app.get('/api/uploads/files/:key', { preHandler: requireAuth }, async (req, reply) => {
+    const env = loadEnv()
+    if (env.STORAGE_DRIVER !== 'database') {
+      throw new DomainError('NOT_FOUND', 'Ruta no disponible', 404)
+    }
+    const key = (req.params as { key?: string }).key ?? ''
+    const upload = await prisma.upload.findUnique({ where: { objectKey: key } })
+    if (!upload || upload.gymId !== gymIdOf(req)) {
+      throw new DomainError('NOT_FOUND', 'Archivo no encontrado', 404)
+    }
+    const stored = await prisma.storageObject.findUnique({ where: { key } })
+    if (!stored) throw new DomainError('NOT_FOUND', 'Archivo no encontrado', 404)
+    void getPrincipal(req)
+    return reply.type(stored.mimeType).send(stored.data)
   })
 }

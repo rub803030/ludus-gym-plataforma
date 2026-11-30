@@ -13,6 +13,7 @@ function productionEnv(overrides: Record<string, unknown> = {}) {
     CSRF_SECRET: 'd'.repeat(64),
     CORS_ORIGIN: 'https://ludus.example.com',
     WEB_APP_URL: 'https://ludus.example.com',
+    STORAGE_DRIVER: 's3',
     S3_ENDPOINT: 'https://s3.example.com',
     S3_ACCESS_KEY: 'access-key',
     S3_SECRET_KEY: 'secret-key',
@@ -39,6 +40,16 @@ describe('validación de seguridad de entorno en producción', () => {
   it('rechaza endpoint S3 sin HTTPS', () => {
     const parsed = envSchema.safeParse(productionEnv({ S3_ENDPOINT: 'http://s3.example.com' }))
     expect(parsed.success).toBe(false)
+  })
+
+  it('acepta almacenamiento en base de datos sin credenciales S3', () => {
+    const parsed = envSchema.safeParse(productionEnv({
+      STORAGE_DRIVER: 'database',
+      S3_ENDPOINT: 'http://localhost:9000',
+      S3_ACCESS_KEY: 'minioadmin',
+      S3_SECRET_KEY: 'minioadmin',
+    }))
+    expect(parsed.success).toBe(true)
   })
 
   it('rechaza secretos repetidos entre JWT, QR y CSRF', () => {

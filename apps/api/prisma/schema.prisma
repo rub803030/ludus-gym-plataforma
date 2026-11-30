@@ -520,6 +520,17 @@ model Upload {
   @@map("uploads")
 }
 
+model StorageObject {
+  key       String   @id
+  data      Bytes
+  mimeType  String   @map("mime_type")
+  sizeBytes Int      @map("size_bytes")
+  sha256    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("storage_objects")
+}
+
 model EmailSendQuota {
   account   String   @map("account")
   day       DateTime @db.Date @map("day")

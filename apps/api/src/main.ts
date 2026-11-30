@@ -120,6 +120,11 @@ export async function buildApp() {
     return reply.code(snapshot.status === 'ok' ? 200 : 503).send(snapshot)
   })
 
+  // Cuerpos binarios para el modo de almacenamiento en base de datos.
+  for (const mimeType of ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']) {
+    app.addContentTypeParser(mimeType, { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
+  }
+
   await registerAuthRoutes(app)
   await registerMemberRoutes(app)
   await registerBillingRoutes(app)
