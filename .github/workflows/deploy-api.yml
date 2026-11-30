@@ -17,6 +17,7 @@ on:
           - set-s3-keys
           - resume-app
           - verify-prod
+          - probe-s3-digests
 
 jobs:
   deploy:
@@ -137,6 +138,28 @@ jobs:
             test "$code" = "200"
           done
           flyctl ssh console --app ludus-gym-plataforma-api -C 'node apps/api/scripts/verify-production-state.mjs'
+
+      - name: Comparar digests de candidatos S3
+        if: inputs.mode == 'probe-s3-digests'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          set -e
+          names=()
+          i=0
+          while IFS='|' read -r kind value; do
+            [ -n "$kind" ] || continue
+            name="PROBE_$i"
+            flyctl secrets set --app ludus-gym-plataforma-api "$name=$value" > /dev/null
+            names+=("$name")
+            echo "$name|$kind"
+            i=$((i + 1))
+          done < scripts/s3-digest-candidates.txt
+          echo '--- digests de candidatos ---'
+          flyctl secrets list --app ludus-gym-plataforma-api | grep PROBE_ || true
+          for name in "${names[@]}"; do
+            flyctl secrets unset --app ludus-gym-plataforma-api "$name" > /dev/null
+          done
 
       - name: Desplegar API y aplicar migraciones SQL
         if: inputs.mode == 'deploy'
