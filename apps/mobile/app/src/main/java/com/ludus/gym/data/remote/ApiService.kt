@@ -32,6 +32,7 @@ import com.ludus.gym.data.remote.dto.WorkoutLogResponseDto
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Path
 
@@ -102,9 +103,11 @@ interface ApiService {
 
 /** Cliente sin interceptor de autorización: evita ciclos al refrescar el token. */
 interface RefreshApiService {
+    @Headers("x-platform: mobile")
     @POST("api/auth/refresh")
     suspend fun refresh(@Body request: RefreshRequestDto): RefreshResponseDto
 
+    @Headers("x-platform: mobile")
     @POST("api/auth/mobile/refresh")
     suspend fun refreshMobile(@Body request: RefreshRequestDto): RefreshResponseDto
 }

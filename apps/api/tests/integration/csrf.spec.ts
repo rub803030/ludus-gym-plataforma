@@ -53,10 +53,19 @@ describe('protección CSRF', () => {
     ).resolves.toBeUndefined()
   })
 
-  it('exime a las apps móvil con Bearer', async () => {
+  it('exime solo a las apps móvil declaradas', async () => {
+    await expect(
+      guard(
+        request({ headers: { authorization: 'Bearer token', 'x-platform': 'mobile' } }),
+        {} as never,
+      ),
+    ).resolves.toBeUndefined()
+  })
+
+  it('no permite evadir CSRF con solo un header Bearer', async () => {
     await expect(
       guard(request({ headers: { authorization: 'Bearer token' } }), {} as never),
-    ).resolves.toBeUndefined()
+    ).rejects.toMatchObject({ status: 403 })
   })
 
   it('exime al endpoint de login', async () => {

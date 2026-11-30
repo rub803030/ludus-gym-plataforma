@@ -6,7 +6,7 @@ const GYM_A = '00000000-0000-7000-8000-000000000001'
 const GYM_B = '00000000-0000-7000-8000-000000000002'
 
 beforeAll(() => {
-  process.env.QR_HMAC_SECRET = 'clave-de-prueba-para-qr-hmac-sha256-1234'
+  process.env.QR_HMAC_SECRET = 'c'.repeat(64)
 })
 
 describe('QR de acceso multi-tenant', () => {

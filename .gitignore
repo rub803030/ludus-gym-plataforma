@@ -16,6 +16,7 @@ out/
 .vscode/*
 !.vscode/settings.json
 apps/mobile/.gradle/
+apps/mobile/.kotlin/
 apps/mobile/local.properties
 apps/mobile/app/build/
 apps/mobile/.idea/

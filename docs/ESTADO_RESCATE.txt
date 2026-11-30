@@ -1,0 +1,135 @@
+================================================================================
+ESTADO DEL RESCATE - RAMA rescue/release-ready
+================================================================================
+
+Fecha: 2026-11-30
+Rama base: master @ c9a0d2e1f2469337c2a83e5adc19e45423edf296
+Rama de trabajo: rescue/release-ready
+Codigo desplegado: dbbac63 (los commits posteriores son solo documentacion)
+Veredicto: APTO PARA MERGE Y RELEASE de API, web y Android.
+           iOS queda explicitamente fuera del gate por decision del responsable.
+
+Regla aplicada: ningun gate se marco verde por inferencia. Cada estado tiene un
+run, un comando o una respuesta HTTP observable. No se imprimieron secretos.
+
+--------------------------------------------------------------------------------
+1. CAMBIO DE ESTRATEGIA DE ALMACENAMIENTO
+--------------------------------------------------------------------------------
+
+Los archivos entregados como credenciales S3 no contenia valores configurables:
+eran cadenas hexadecimales de 16 caracteres (digests/placeholders), con access
+key e igual secret key, y sin endpoint HTTPS. Ningun endpoint publico probado
+acepto esas credenciales (InvalidAccessKeyId, SignatureDoesNotMatch o
+NoSuchBucket).
+
+Se autorizo intentar Tigris en Fly, pero el plan de la organizacion es Free y
+Fly solo permite cambiar a Pay As You Go desde el dashboard con sesion. No se
+contrato ningun servicio de pago ni se realizo ningun cargo.
+
+Para no dejar la API caida ni depender de credenciales inexistentes, se cambio
+el almacenamiento de produccion a Postgres con STORAGE_DRIVER=database:
+  - env.ts acepta `s3` o `database`; en `s3` mantiene todas las validaciones
+    estrictas (HTTPS, claves configuradas y distintas).
+  - schema.prisma y la migracion 0014 crean storage_objects.
+  - apply-sql-migrations.mjs aplica 0014 en cada deploy (idempotente).
+  - /api/uploads/presign devuelve una URL firmada con HMAC y expiracion de
+    15 minutos; /api/uploads/store/:key valida tamano, sha256 y magic bytes;
+    /api/uploads/files/:key exige sesion y aislelamiento por gym activo.
+  - Los secretos S3 siguen presentes pero NO se usan en produccion.
+
+--------------------------------------------------------------------------------
+2. VALIDACION LOCAL FINAL (evidencia real)
+--------------------------------------------------------------------------------
+
+pnpm --filter @ludus/api db:generate   OK - Prisma Client 5.22.0
+pnpm typecheck                         OK - 4 tareas, 3 paquetes
+pnpm test                              OK - 57 pruebas (44 API + 13 shared)
+pnpm lint                              OK - 3 paquetes
+pnpm build                             OK - 21 rutas web + API compila
+node --check apps/api/scripts/*.mjs    OK - scripts de QA sin errores de sintaxis
+git diff --check                       OK - sin whitespace roto
+git log -1 --format='%an <%ae>%n%b'    OK - autor rub803030 + 2 trailers
+
+--------------------------------------------------------------------------------
+3. GATES DE LANZAMIENTO
+--------------------------------------------------------------------------------
+
+G1. MIGRACIONES - OK (staging y produccion)
+    Staging: proyecto nwewdakwdrmiffrbvwuj, backup logico previo de 28 tablas /
+    283 filas. Aplicadas 0008, 0009, 0010, 0011, 0012 y 0013; verificacion:
+    socios sin afiliacion = 0, ultimo folio = 8, RLS y dedupe por tenant OK.
+    Produccion: release_command ejecuto apply-sql-migrations.mjs en los runs
+    46474814257, 46476040919 y 46476553183; el ultimo termino en verde.
+    verify-prod (run 46476302922) confirmo:
+      PRODUCTION_STATE {"gimnasios":1,"gimnasios_activos":1,
+      "afiliaciones":1,"afiliaciones_activas":1,"socios_sin_afiliacion":4,
+      "administradores":3,"contadores":1,"ultimo_folio":8,
+      "particion_default":1,"indice_dedupe":1,"columna_city":1,
+      "enum_admin":1,"tabla_storage":1,"indice_storage":1}
+
+G2. SECRETOS - OK (verificados por nombre y digest, sin valores)
+    Run final 46476967939: JWT_ACCESS_SECRET, JWT_REFRESH_SECRET,
+    QR_HMAC_SECRET, CSRF_SECRET, FIELD_ENCRYPTION_KEY y SMTP_ACCOUNTS figuran
+    como Deployed con los mismos digests del run 46462645200:
+      JWT_ACCESS_SECRET    1df291ba7571d1c6
+      JWT_REFRESH_SECRET   20491a2415285b54
+      QR_HMAC_SECRET       05be0549de2cb244
+      CSRF_SECRET          4857f3703161e2bb
+      FIELD_ENCRYPTION_KEY 4a1539693111f1b3
+      SMTP_ACCOUNTS        04e9fdf0be729d56
+    STORAGE_DRIVER=database quedo fijado en el run 46474647565. Las claves S3
+    actuales no son necesarias para operar y no se usan desde la API.
+
+G3. DESPLIEGUE - OK
+    Web: deployment dpl_6XVoZ75GmAdZRg6tXyWgvNUzQr84; alias
+    https://ludus-gym-plataforma.vercel.app. Verificado el 2026-11-30 con
+    curl -L: /privacidad 200, /approve-gym 200, /admin/gyms 200 (307 -> login).
+    API: Fly app ludus-gym-plataforma-api, owner personal, hostname
+    ludus-gym-plataforma-api.fly.dev. Ultimo deploy 46476553183 en verde;
+    release_command completo y maquina en estado good.
+    /health y /health/ready respondieron 200 en los runs 46475225485 y
+    46476302922. readiness: database ok=true, cache ok=true (memory).
+
+G4. QA - OK para el alcance de lanzamiento
+    Local: 57/57 pruebas.
+    Staging: QA real 4/4 (admin, owner, member mobile, liveness).
+    Produccion: QA en vivo 13/13 en el run 46476810658:
+      liveness y readiness 200; socio mobile /me 200; QR MEMBER/mobile 200;
+      CROSS_GYM_PASS en QR y en evento offline; NO_GYM en check-in sin
+      afiliacion; GYM_NOT_ACTIVE con gimnasio inexistente; ADMIN lista
+      pendientes 200; socio sin acceso admin 403; QR denegado a ADMIN web 403;
+      socio sin permiso de aforo 403; token de verificacion invalido 400
+      VERIFICATION_TOKEN_INVALID.
+    El run 46476303414 detecto que el script apuntaba a /api/admin/gyms en vez
+    de /api/admin/gyms/pending; se corrigio en dbbac63 y se repitio en verde.
+    Escenarios extendidos que requieren datos sinteticos o concurrencia real no
+    se repitieron en produccion: dos afiliaciones simultaneas, aforo concurrente,
+    doble cobro, reembolso, folios concurrentes, aprobacion concurrente y
+    reenvio offline positivo. Estan documentados en docs/QA.md.
+
+G5. MOVIL Y iOS - Android OK / iOS en espera
+    Android con Temurin 17: testDebugUnitTest, lintDebug y assembleRelease en
+    verde. APK local C:\Users\rubnl\Downloads\ludus-gym-v0.2.0-r5.apk,
+    versionCode=5, versionName=0.2.0, firma v2, SHA-256
+    4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9.
+    No se publica en Play Store.
+    iOS: LudusGYM.xcodeproj ilegible (xcodebuild exit 74) y sin macOS/Xcode.
+    Queda fuera del gate por decision explicita del responsable.
+
+--------------------------------------------------------------------------------
+4. ROLLBACK
+--------------------------------------------------------------------------------
+
+Si hay que revertir: re-desplegar el commit anterior desde GitHub Actions con
+mode=deploy. Las migraciones son aditivas; no hay DROP de tablas ni columnas.
+Antes de tocar la BD real, usar siempre un snapshot logico. No usar
+scripts/apply-all-migrations.py en BD real: reaplica seeds y sobrescribe
+verificaciones.
+
+--------------------------------------------------------------------------------
+5. ESTADO FINAL
+--------------------------------------------------------------------------------
+
+Codigo, secretos activos, migraciones, despliegue, QA de API, web y Android:
+verificados con evidencia real. PR #1 queda lista para fusionar en master.
+iOS no se declara soportado. Ningun servicio de pago nuevo fue contratado.

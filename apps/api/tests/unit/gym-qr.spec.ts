@@ -4,7 +4,7 @@ import { generatePublicCode, issueEnrollmentQr, verifyEnrollmentQr } from '../..
 const GYM = '00000000-0000-7000-8000-000000000001'
 
 beforeAll(() => {
-  process.env.QR_HMAC_SECRET = 'clave-de-prueba-para-qr-hmac-sha256-1234'
+  process.env.QR_HMAC_SECRET = 'c'.repeat(64)
 })
 
 describe('QR estático de afiliación', () => {

@@ -5,6 +5,9 @@ primary_region = 'iad'
 [build]
   dockerfile = 'infra/docker/Dockerfile.api'
 
+[deploy]
+  release_command = 'node apps/api/scripts/apply-sql-migrations.mjs'
+
 [env]
   NODE_ENV = 'production'
   API_PORT = '4000'

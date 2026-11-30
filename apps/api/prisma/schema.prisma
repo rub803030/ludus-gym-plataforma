@@ -357,7 +357,7 @@ model AccessEvent {
 
   member Member @relation(fields: [memberId], references: [id])
 
-  @@unique([memberId, qrBucket, result])
+  @@unique([gymId, memberId, qrBucket, result])
   @@index([gymId, createdAt])
   @@map("access_events")
 }
@@ -518,6 +518,17 @@ model Upload {
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@map("uploads")
+}
+
+model StorageObject {
+  key       String   @id
+  data      Bytes
+  mimeType  String   @map("mime_type")
+  sizeBytes Int      @map("size_bytes")
+  sha256    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("storage_objects")
 }
 
 model EmailSendQuota {

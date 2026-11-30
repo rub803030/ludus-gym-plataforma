@@ -38,7 +38,7 @@ android {
     // Play exige targetSdk 36 para nuevas apps y actualizaciones desde 2026-08-31.
     targetSdk = 36
     // Subir versionCode en cada AAB enviado a Play; versionName es la versión visible.
-    versionCode = 4
+    versionCode = 5
     versionName = "0.2.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")

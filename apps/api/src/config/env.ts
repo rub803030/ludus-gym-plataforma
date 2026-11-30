@@ -17,7 +17,7 @@ export type SmtpAccount = z.infer<typeof smtpAccountSchema>
 
 const smtpAccountsSchema = z.array(smtpAccountSchema).min(1)
 
-const envSchema = z.object({
+export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().url(),
@@ -29,6 +29,8 @@ const envSchema = z.object({
   FIELD_ENCRYPTION_KEY: z.string().startsWith('base64:'),
   CSRF_SECRET: z.string().min(32),
   CORS_ORIGIN: z.string().url().default('http://localhost:3000'),
+  // `database` guarda los archivos en Postgres; `s3` usa un proveedor externo.
+  STORAGE_DRIVER: z.enum(['s3', 'database']).default('s3'),
   S3_ENDPOINT: z.string().url().default('http://localhost:9000'),
   S3_REGION: z.string().default('us-east-1'),
   S3_BUCKET: z.string().default('ludus-gym'),
@@ -60,6 +62,28 @@ const envSchema = z.object({
   }
   if (value.NODE_ENV !== 'production') return
 
+  const secretFields = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'QR_HMAC_SECRET', 'CSRF_SECRET'] as const
+  const usedSecrets = new Map<string, string>()
+  for (const field of secretFields) {
+    const secret = value[field]
+    const previous = usedSecrets.get(secret)
+    if (previous) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} no puede repetir el valor de ${previous}`,
+      })
+    }
+    usedSecrets.set(secret, field)
+    if (/replace-with|change-me|^test-/i.test(secret)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} parece un valor de ejemplo; debe ser aleatorio`,
+      })
+    }
+  }
+
   const origin = new URL(value.CORS_ORIGIN)
   if (origin.protocol !== 'https:') {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CORS_ORIGIN'], message: 'CORS_ORIGIN debe usar HTTPS en producción' })
@@ -69,6 +93,19 @@ const envSchema = z.object({
   }
   if (!value.DIRECT_URL) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DIRECT_URL'], message: 'DIRECT_URL es obligatorio en producción para migraciones' })
+  }
+  if (value.STORAGE_DRIVER === 's3') {
+    if (value.S3_ACCESS_KEY === 'minioadmin' || value.S3_SECRET_KEY === 'minioadmin' || value.S3_ACCESS_KEY === value.S3_SECRET_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['S3_ACCESS_KEY'],
+        message: 'En producción S3_ACCESS_KEY y S3_SECRET_KEY deben estar configuradas y ser distintas',
+      })
+    }
+    const s3Endpoint = new URL(value.S3_ENDPOINT)
+    if (s3Endpoint.protocol !== 'https:') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['S3_ENDPOINT'], message: 'S3_ENDPOINT debe usar HTTPS en producción' })
+    }
   }
   let rotatingAccounts: SmtpAccount[] = []
   if (value.SMTP_ACCOUNTS.trim()) {
