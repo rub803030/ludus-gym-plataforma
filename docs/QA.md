@@ -140,16 +140,23 @@ D-05    /health/ready en vivo                      SIN RESPUESTA (API caida)
 6. MOVIL
 --------------------------------------------------------------------------------
 
-M-01    Android testDebugUnitTest                 En curso con Temurin 17
-M-02    Android lintDebug                          En curso con Temurin 17
-M-03    APK firmada versionCode=5                  Pendiente tras M-01/M-02;
-        JBR 25 de Android Studio fue rechazado por Gradle 8.13
-M-04    SHA-256 documentado                        Pendiente tras regenerar
+M-01    Android testDebugUnitTest                 OK - BUILD SUCCESSFUL con Temurin 17
+M-02    Android lintDebug                          OK - BUILD SUCCESSFUL con Temurin 17
+M-03    APK firmada versionCode=5                  OK - assembleRelease BUILD SUCCESSFUL
+        JBR 25 de Android Studio fue rechazado por Gradle 8.13; se uso Temurin 17.
+        Copia local: C:\Users\rubnl\Downloads\ludus-gym-v0.2.0-r5.apk
+        Firma verificada con apksigner: v2=true, 1 firmante, RSA 2048,
+        CN=Ludus GYM, cert SHA-256 ac0ac7ce2f79670e7898671da1990ce08bb04673af77df3d33bce79e192a88fb
+        aapt: package=com.ludus.gym versionCode=5 versionName=0.2.0
+M-04    SHA-256 documentado                        OK
+        APK SHA-256:
+        E014F29724A67E70046255BF0929399DE975D859EBBA166BBFFD834F63CB2DA7
+        Tamano: 25079987 bytes
 M-05    iOS xcodebuild test/archive                 Bloqueado: sin macOS/Xcode;
                                                     LudusGYM.xcodeproj danado (exit 74)
                                                     iOS queda en espera por decision.
 
-APK servida actualmente NO coincide con la local: no se toma como evidencia de release.
+No se publica la APK en Play Store: el lanzamiento Android es local en /downloads.
 
 --------------------------------------------------------------------------------
 7. CRITERIOS DE SALIDA (todos deben cumplirse para APTO)

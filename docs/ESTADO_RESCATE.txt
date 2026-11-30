@@ -123,8 +123,11 @@ G2. SECRETOS - BLOQUEANTE (verificacion REAL fallida el 2026-11-30)
       S3_SECRET_KEY  = 85ed7d61c539f87c (sin cambio e identico al access key)
       SMTP_ACCOUNTS  = 04e9fdf0be729d56 (sin cambio)
     El .env local tampoco refleja rotacion: ambos S3 comparten ad9858116e63b0c5.
-    G2 NO pasa hasta que los valores nuevos esten en Fly. Verificar solo por
-    digest; no imprimir valores.
+    El 2026-11-30 el responsable confirmo la rotacion y se intento verificar por
+    GitHub Actions (run 46346391647, modo verify-secrets), pero Fly respondio
+    "trial has ended, please add a credit card" incluso para secrets list.
+    No fue posible confirmar ningun cambio de digest: G2 sigue SIN VERIFICAR.
+    Verificar solo por digest; no imprimir valores.
     Pendiente ademas: SMTP_DAILY_LIMIT, ADMIN_APPROVAL_EMAILS,
     docs/FLUJO_OPERATIVO.txt, seeds con credenciales demo y policy de JWT.
 
@@ -136,6 +139,9 @@ G3. DESPLIEGUE - PARCIAL / BLOQUEANTE
     API: BLOQUEADA. fly deploy local y en GitHub Actions fue impedido:
       - Local: AppLocker bloquea fly.exe y flyctl.exe para deploy/ssh/exec.
       - Actions: "trial has ended, please add a credit card" (run 46345367177).
+    El responsable indico que agrego tarjeta, pero el reintento (run 46346020158)
+    volvio a fallar con el mismo mensaje; la verificacion de secretos tampoco
+    pudo ejecutarse (run 46346391647). Fly sigue bloqueando toda operacion.
     La API actualmente NO responde en /health ni /health/ready.
     Workflow .github/workflows/deploy-api.yml dejado como workflow_dispatch
     manual para reintentar tras resolver la facturacion de Fly.
@@ -143,9 +149,12 @@ G3. DESPLIEGUE - PARCIAL / BLOQUEANTE
 G4. QA REAL - PARCIAL / BLOQUEANTE
     Staging: 4/4 en verde (admin, owner, member mobile, liveness).
     Produccion: solo web verificada; QA API pendiente porque Fly no responde.
-    Android: versionCode subido a 5. El JBR 25 de Android Studio es incompatible
-    con Gradle 8.13; se instalo Temurin 17 para ejecutar testDebugUnitTest y
-    lintDebug. APK firmada pendiente de esa compilacion.
+    Android: versionCode 5. JBR 25 rechazado por Gradle 8.13; con Temurin 17
+    pasaron testDebugUnitTest y lintDebug, y assembleRelease genero APK firmada
+    (v2, RSA 2048, CN=Ludus GYM). Copia local:
+    C:\Users\rubnl\Downloads\ludus-gym-v0.2.0-r5.apk
+    SHA-256 E014F29724A67E70046255BF0929399DE975D859EBBA166BBFFD834F63CB2DA7
+    No se publica en Play Store. iOS sigue en espera.
     Pendiente ademas: socio en dos gyms, QR cross-gym, aforo concurrente,
     cobro duplicado, reembolso, folios concurrentes, reenvio, tokens
     reutilizados, login MEMBER-only y offline sync.
@@ -168,8 +177,9 @@ constraint original access_event_dedupe siempre que no haya duplicados por gym.
 6. ESTADO FINAL
 --------------------------------------------------------------------------------
 
-Codigo: listo para staging y con web desplegada en produccion.
-Produccion: NO APTO. Bloqueantes: G2 (secretos sin rotar en Fly), G3 (Fly sin
-facturacion y API caida), G4 (QA de API y APK pendientes).
+Codigo: listo para staging; web desplegada y APK firmada generada localmente.
+Produccion: NO APTO. Bloqueantes: G2 (digests no verificables por trial de Fly),
+G3 (Fly sigue con trial caducado y API caida), G4 (QA de API en vivo pendiente).
 PR abierta: https://github.com/rub803030/ludus-gym-plataforma/pull/1
-No fusionar ni publicar APK hasta que G2, G3 y G4 pasen con evidencia real.
+No fusionar hasta que G2, G3 y G4 pasen con evidencia real. La APK no se
+publica en tiendas; se entrega localmente en /downloads.
