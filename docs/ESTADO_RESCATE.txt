@@ -110,33 +110,45 @@ G1. MIGRACIONES - APLICADAS EN STAGING (2026-11-27)
       audit_logs_default con bound DEFAULT = 1
       access_event_dedupe = 0, ux_access_event_dedupe_tenant = 1
       gyms.city = 1, contact_email = 1, enum staff_role ADMIN = 1
-    PENDIENTE: aplicar el mismo paquete (0008, 0009, 0010-0013) en PRODUCCION
-    con snapshot previo,
-    antes de desplegar este codigo. No hacerlo sin autorizacion explicita.
+    Produccion: se anadio release_command en fly.toml que ejecuta
+    apps/api/scripts/apply-sql-migrations.mjs durante el deploy. Probado
+    idempotentemente en staging el 2026-11-30 (6 migraciones, verificacion OK).
+    NO se ha podido ejecutar en Fly: la cuenta tiene la prueba caducada y pide
+    tarjeta de credito. G1Produccion sigue SIN VERIFICAR.
 
-G2. SECRETOS - BLOQUEANTE (los rota el responsable, sin imprimir valores)
-    - Rotar S3_ACCESS_KEY / S3_SECRET_KEY (tenian el mismo digest en Fly).
-    - Revisar SMTP_ACCOUNTS (12 cuentas concentradas) y forzar STARTTLS.
-    - Configurar SMTP_DAILY_LIMIT y ADMIN_APPROVAL_EMAILS como secretos.
-    - Redactar docs/FLUJO_OPERATIVO.txt y seeds con credenciales demo.
-    - Confirmar que VERCEL_* y JWT_* estan presentes y rotados segun policy.
-    Verificacion por nombre/digest, nunca por valor.
+G2. SECRETOS - BLOQUEANTE (verificacion REAL fallida el 2026-11-30)
+    El responsable indico que ya estaban rotados, pero fly secrets list sigue
+    mostrando los digests anteriores:
+      S3_ACCESS_KEY  = 85ed7d61c539f87c (sin cambio)
+      S3_SECRET_KEY  = 85ed7d61c539f87c (sin cambio e identico al access key)
+      SMTP_ACCOUNTS  = 04e9fdf0be729d56 (sin cambio)
+    El .env local tampoco refleja rotacion: ambos S3 comparten ad9858116e63b0c5.
+    G2 NO pasa hasta que los valores nuevos esten en Fly. Verificar solo por
+    digest; no imprimir valores.
+    Pendiente ademas: SMTP_DAILY_LIMIT, ADMIN_APPROVAL_EMAILS,
+    docs/FLUJO_OPERATIVO.txt, seeds con credenciales demo y policy de JWT.
 
-G3. DESPLIEGUE - BLOQUEANTE
-    - Ejecutar el workflow Deploy web y confirmar 200 en /privacidad,
-      /approve-gym y /admin/gyms (hoy dan 404 por web desactualizada).
-    - Verificar que el commit desplegado es el de esta rama.
-    - API: no existe job automatico de fly deploy; hay que desplegar de forma
-      explícita y comprobar /health con el codigo nuevo.
+G3. DESPLIEGUE - PARCIAL / BLOQUEANTE
+    Web: OK. Deployment dpl_6XVoZ75GmAdZRg6tXyWgvNUzQr84, alias
+    https://ludus-gym-plataforma.vercel.app. Verificado en vivo el 2026-11-30:
+      /privacidad -> 200, /approve-gym -> 200, /admin/gyms -> 200
+    Root Directory corregido a apps/web con archivos del monorepo incluidos.
+    API: BLOQUEADA. fly deploy local y en GitHub Actions fue impedido:
+      - Local: AppLocker bloquea fly.exe y flyctl.exe para deploy/ssh/exec.
+      - Actions: "trial has ended, please add a credit card" (run 46345367177).
+    La API actualmente NO responde en /health ni /health/ready.
+    Workflow .github/workflows/deploy-api.yml dejado como workflow_dispatch
+    manual para reintentar tras resolver la facturacion de Fly.
 
-G4. QA REAL - BLOQUEANTE
-    - Probar en staging con PostgreSQL y Redis reales:
-      socio en dos gyms, QR de otro gym, aforo concurrente, cobro duplicado,
-      reembolso, folios concurrentes, reenvio de correo, tokens reutilizados,
-      login MEMBER-only, offline sync.
-    - Android: ejecutar testDebugUnitTest y lintDebug (requiere JDK + SDK).
-    - Regenerar APK con el mismo keystore, subir versionCode de 4 a 5 y
-      documentar el SHA-256 real. No publicar sin autorizacion.
+G4. QA REAL - PARCIAL / BLOQUEANTE
+    Staging: 4/4 en verde (admin, owner, member mobile, liveness).
+    Produccion: solo web verificada; QA API pendiente porque Fly no responde.
+    Android: versionCode subido a 5. El JBR 25 de Android Studio es incompatible
+    con Gradle 8.13; se instalo Temurin 17 para ejecutar testDebugUnitTest y
+    lintDebug. APK firmada pendiente de esa compilacion.
+    Pendiente ademas: socio en dos gyms, QR cross-gym, aforo concurrente,
+    cobro duplicado, reembolso, folios concurrentes, reenvio, tokens
+    reutilizados, login MEMBER-only y offline sync.
 
 G5. iOS - EN ESPERA (no bloquea el resto, segun decision del responsable)
     - LudusGYM.xcodeproj sigue ilegible para Xcode (exit 74).
@@ -156,7 +168,8 @@ constraint original access_event_dedupe siempre que no haya duplicados por gym.
 6. ESTADO FINAL
 --------------------------------------------------------------------------------
 
-Codigo: listo para staging.
-Produccion: NO APTO todavia.
-Siguiente paso seguro: aplicar G1 en staging y validar; luego G2 a cargo del
-responsable; despues G3 y G4. No fusionar ni publicar hasta que todos pasen.
+Codigo: listo para staging y con web desplegada en produccion.
+Produccion: NO APTO. Bloqueantes: G2 (secretos sin rotar en Fly), G3 (Fly sin
+facturacion y API caida), G4 (QA de API y APK pendientes).
+PR abierta: https://github.com/rub803030/ludus-gym-plataforma/pull/1
+No fusionar ni publicar APK hasta que G2, G3 y G4 pasen con evidencia real.

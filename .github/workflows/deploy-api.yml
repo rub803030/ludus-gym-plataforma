@@ -2,10 +2,6 @@ name: Deploy API a Fly
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - rescue/release-ready
-      - master
 
 jobs:
   deploy:

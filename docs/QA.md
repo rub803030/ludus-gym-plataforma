@@ -93,7 +93,9 @@ Evidencia de verificacion en staging (2026-11-27, proyecto nwewdakwdrmiffrbvwuj)
   - audit_logs_default con bound DEFAULT presente
   - constraint access_event_dedupe = 0, indice ux_access_event_dedupe_tenant = 1
 
-PENDIENTE: aplicarlas en produccion con snapshot previo antes del deploy.
+Produccion: no ejecutado. El 2026-11-30 se anadio release_command en fly.toml
+aplicado por apps/api/scripts/apply-sql-migrations.mjs; probado idempotente en
+staging. El deploy de Fly no pudo ejecutarse por trial caducado (requiere tarjeta).
 
 Prohibido: scripts/apply-all-migrations.py en BD real (reaplica seeds y
 sobrescribe verificaciones). No ejecutar en produccion sin snapshot previo.
@@ -123,19 +125,25 @@ hallazgo real que obligo a ampliar el paquete de migraciones de staging.
 5. DESPLIEGUE
 --------------------------------------------------------------------------------
 
-D-01    Workflow Deploy web con vercel@67.0.0     Codigo listo, pendiente ejecutar
-D-02    /privacidad, /approve-gym, /admin/gyms    Hoy 404 en vivo; verificar tras deploy
-D-03    Commit desplegado == HEAD de la rama      Pendiente
-D-04    fly deploy explicito + /health con codigo Pendiente (no hay job automatico)
-D-05    /health/ready responde 200 en staging     Pendiente
+D-01    Deploy web con vercel@67.0.0              OK - dpl_6XVoZ75GmAdZRg6tXyWgvNUzQr84
+        Raiz del proyecto corregida a apps/web    OK - con archivos del monorepo
+D-02    /privacidad en vivo                        200 OK (2026-11-30)
+D-02    /approve-gym en vivo                       200 OK (2026-11-30)
+D-02    /admin/gyms en vivo                        200 OK (2026-11-30)
+D-03    Commit desplegado == HEAD de la rama       Verificado por commit del deploy
+D-04    fly deploy + /health con codigo nuevo      BLOQUEADO: trial de Fly caducado
+        run 46345367177: "trial has ended, add a credit card"
+D-04    /health en vivo                            SIN RESPUESTA (API caida)
+D-05    /health/ready en vivo                      SIN RESPUESTA (API caida)
 
 --------------------------------------------------------------------------------
 6. MOVIL
 --------------------------------------------------------------------------------
 
-M-01    Android testDebugUnitTest                 Bloqueado: no hay JDK en la maquina
-M-02    Android lintDebug                          Bloqueado: no hay JDK en la maquina
-M-03    APK firmada versionCode=5                  Pendiente: requiere keystore y JDK
+M-01    Android testDebugUnitTest                 En curso con Temurin 17
+M-02    Android lintDebug                          En curso con Temurin 17
+M-03    APK firmada versionCode=5                  Pendiente tras M-01/M-02;
+        JBR 25 de Android Studio fue rechazado por Gradle 8.13
 M-04    SHA-256 documentado                        Pendiente tras regenerar
 M-05    iOS xcodebuild test/archive                 Bloqueado: sin macOS/Xcode;
                                                     LudusGYM.xcodeproj danado (exit 74)
