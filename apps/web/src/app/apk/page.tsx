@@ -1,6 +1,7 @@
 import { ThemeToggle } from '@/ui/primitives/ThemeToggle'
 
-const APK_URL = '/downloads/LudusGYM-Fase5.apk'
+const APK_URL = '/downloads/LudusGYM-v0.2.0.apk'
+const APK_SHA256 = '4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9'
 
 export default function ApkPage() {
   return (
@@ -23,10 +24,10 @@ export default function ApkPage() {
 
         <a
           href={APK_URL}
-          download="LudusGYM-Fase5.apk"
+          download="LudusGYM-v0.2.0.apk"
           className="mt-8 inline-flex min-h-14 items-center justify-center bg-volt px-6 text-[11px] font-bold uppercase tracking-[0.16em] text-canvas transition-opacity duration-300 ease-kinetic hover:opacity-90"
         >
-          Descargar APK · Fase 5
+          Descargar APK · v0.2.0
         </a>
 
         <ol className="mt-10 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted">
@@ -37,9 +38,14 @@ export default function ApkPage() {
 
         <p className="mt-10 border-t border-hairline pt-6 text-xs leading-relaxed text-muted">
           Versión 0.2.0 · firmado con el certificado Ludus GYM · Android 8.0 (API 26) o superior.
+          {' '}SHA-256: <span className="break-all">{APK_SHA256}</span>.
           {' '}
           <a className="text-ink underline underline-offset-4" href="/privacidad">
-            Política de privacidad
+            Aviso de privacidad
+          </a>
+          .{' '}
+          <a className="text-ink underline underline-offset-4" href="/terminos">
+            Términos de uso
           </a>
           .
         </p>
