@@ -71,6 +71,7 @@ jobs:
         run: |
           if ! flyctl storage create -n ludus-gym-prod -o personal > /tmp/s3-provision.txt 2>&1; then
             echo 'PROVISION_S3_FALLIDO'
+            grep -iE 'error|plan|billing|free|tigris|permission|unauthorized' /tmp/s3-provision.txt | head -n 5 || true
             exit 1
           fi
           access=$(sed -n 's/^AWS_ACCESS_KEY_ID: *//p' /tmp/s3-provision.txt | head -n 1)
