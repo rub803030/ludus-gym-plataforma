@@ -1,0 +1,22 @@
+name: Deploy API a Fly
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - rescue/release-ready
+      - master
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Desplegar API y aplicar migraciones SQL
+        run: flyctl deploy --app ludus-gym-plataforma-api --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
