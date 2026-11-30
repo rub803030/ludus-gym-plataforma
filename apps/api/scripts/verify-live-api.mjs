@@ -183,8 +183,8 @@ try {
     status: 403,
     code: 'GYM_NOT_ACTIVE',
   })
-  await check('S-07 ADMIN lista gimnasios', 'GET', '/api/admin/gyms', { headers: adminHeaders })
-  await check('S-07 socio sin acceso admin', 'GET', '/api/admin/gyms', {
+  await check('S-07 ADMIN lista gimnasios', 'GET', '/api/admin/gyms/pending', { headers: adminHeaders })
+  await check('S-07 socio sin acceso admin', 'GET', '/api/admin/gyms/pending', {
     headers: memberHeaders,
     status: 403,
   })
@@ -198,7 +198,7 @@ try {
     status: 403,
   })
   await check('F-14 token de verificacion invalido', 'POST', '/api/auth/verify-email', {
-    body: { token: 'token-qa-invalido' },
+    body: { token: 'token-qa-invalido-1234567890' },
     status: 400,
     code: 'VERIFICATION_TOKEN_INVALID',
   })
