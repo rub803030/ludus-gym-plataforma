@@ -25,7 +25,11 @@ try {
       (select count(*) from information_schema.columns
         where table_schema = 'public' and table_name = 'gyms' and column_name = 'city') as columna_city,
       (select count(*) from pg_enum e join pg_type t on t.oid = e.enumtypid
-        where t.typname = 'staff_role' and e.enumlabel = 'ADMIN') as enum_admin
+        where t.typname = 'staff_role' and e.enumlabel = 'ADMIN') as enum_admin,
+      (select count(*) from information_schema.tables
+        where table_schema = 'public' and table_name = 'storage_objects') as tabla_storage,
+      (select count(*) from pg_indexes
+        where schemaname = 'public' and indexname = 'ix_storage_objects_created_at') as indice_storage
   `)
   console.log('PRODUCTION_STATE ' + JSON.stringify(state, (_key, value) => typeof value === 'bigint' ? Number(value) : value))
 } finally {
