@@ -47,7 +47,8 @@ for (const endpoint of candidates) {
     })
     const body = await response.text()
     const ok = response.ok && body.includes('ListBucketResult')
-    console.log(`S3_PROBE ${ok ? 'OK' : 'NO'} HTTP=${response.status} ENDPOINT=${endpoint}`)
+    const code = body.match(/<Code>([^<]+)<\/Code>/)?.[1] || 'SIN_CODIGO'
+    console.log(`S3_PROBE ${ok ? 'OK' : 'NO'} HTTP=${response.status} CODIGO=${code} ENDPOINT=${endpoint}`)
   } catch (error) {
     console.log(`S3_PROBE ERR ENDPOINT=${endpoint} DETALLE=${error.name}`)
   }
