@@ -230,7 +230,7 @@ try {
 
   await prisma.cashSession.create({ data: { gymId: gymB.id, openedBy: ownerB.id, openingAmountCents: 0 } })
 
-  const webA = webHeaders(staffA.id, gymA.id, 'STAFF')
+  const webA = webHeaders(staffA.id, gymA.id, 'OWNER')
   const webB = webHeaders(ownerB.id, gymB.id, 'OWNER')
   const mobileA1 = mobileHeaders(memberA1.id, gymA.id)
   const mobileA2 = mobileHeaders(memberA2.id, gymA.id)
