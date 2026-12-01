@@ -58,6 +58,12 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 - El workflow `Deploy web` de GitHub Actions sigue fallando con `The token provided via the --token option is not valid` (run `46480087597`); se usa la CLI local hasta corregir el secreto.
 - El pool de Prisma se amplía en tiempo de ejecución (`connection_limit=10`, `pool_timeout=20`) para cobros concurrentes; la URL del secreto no se modifica ni se imprime.
 
+## Reotorgamiento de acceso ADMIN
+
+El script `apps/api/scripts/grant-admin.mjs` otorga el rol `ADMIN` global a una cuenta de equipo existente, rota la contraseña y deja la cuenta activa y verificada. La contraseña se lee solo de `LUDUS_ADMIN_PASSWORD`, nunca como argumento ni en logs.
+
+Ejecución verificada el 2026-12-01 para `rubnlira2@gmail.com`: 1 registro actualizado, verificación local de credencial OK y login web real HTTP 200 con `principal.role=ADMIN`. La contraseña no se registró en este documento ni en el historial de Git.
+
 ## Checklist de seguridad antes de vender
 
 - [x] RLS verificado en Supabase para todas las tablas (25/25).
