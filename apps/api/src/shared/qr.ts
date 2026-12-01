@@ -40,7 +40,9 @@ export function currentBucket(): number {
 
 export function issueQr(memberId: string, gymId: string): { token: string; bucket: number; expiresAt: string; gymId: string } {
   const bucket = currentBucket()
-  const exp = (bucket + 1) * BUCKET_MS
+  // Un pase emitido al final del bucket tendria menos de un segundo de vida.
+  // Se mantiene la rotacion de 30 s, pero la validez minima es de 30 s completos.
+  const exp = (bucket + 2) * BUCKET_MS
   const nonce = randomBytes(12).toString('hex')
   const base = `${memberId}.${gymId}.${bucket}.${exp}.${nonce}`
   const payload: QrPayload = { memberId, gymId, bucket, exp, nonce, signature: sign(base) }
