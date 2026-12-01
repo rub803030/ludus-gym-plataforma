@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, scryptSync } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync } from 'node:crypto'
 import { PrismaClient } from '@prisma/client'
 
 const databaseUrl = process.env.DIRECT_URL || process.env.DATABASE_URL
@@ -91,13 +91,78 @@ async function expectCode(label, promise, status, code) {
   return result
 }
 
+// El guard lee la cabecera; el esquema de cobro exige la misma clave en el cuerpo.
+function charge(headers, body, idempotencyKey) {
+  return call('POST', '/api/payments/charge', {
+    headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+    body: { ...body, idempotencyKey },
+  })
+}
+
 function receiptValue(receiptNumber) {
   return Number(String(receiptNumber).split('-').at(-1))
+}
+
+// Limpieza por IDs exactos. Se reutiliza al inicio para retirar residuos de
+// ejecuciones anteriores y al final para no dejar datos sintéticos en producción.
+async function cleanupGymIds(gymIds, objectKeys = []) {
+  if (objectKeys.length) {
+    await prisma.$executeRawUnsafe('DELETE FROM public.storage_objects WHERE key = ANY($1::text[])', objectKeys)
+  }
+  if (!gymIds.length) return
+  const statements = [
+    'DELETE FROM public.audit_logs WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.receipt_counters WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.occupancy_snapshots WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.cash_movements WHERE cash_session_id IN (SELECT id FROM public.cash_sessions WHERE gym_id = ANY($1::uuid[]))',
+    'DELETE FROM public.payments WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.cash_sessions WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.uploads WHERE gym_id = ANY($1::uuid[])',
+    `DELETE FROM public.access_events WHERE member_id IN (
+       SELECT id FROM public.members WHERE gym_id = ANY($1::uuid[])
+       UNION SELECT member_id FROM public.gym_memberships WHERE gym_id = ANY($1::uuid[])
+     )`,
+    `DELETE FROM public.member_sessions WHERE member_id IN (
+       SELECT id FROM public.members WHERE gym_id = ANY($1::uuid[])
+       UNION SELECT member_id FROM public.gym_memberships WHERE gym_id = ANY($1::uuid[])
+     )`,
+    `DELETE FROM public.memberships WHERE member_id IN (
+       SELECT id FROM public.members WHERE gym_id = ANY($1::uuid[])
+       UNION SELECT member_id FROM public.gym_memberships WHERE gym_id = ANY($1::uuid[])
+     )`,
+    'DELETE FROM public.gym_memberships WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.refresh_tokens WHERE staff_id IN (SELECT id FROM public.staff_users WHERE gym_id = ANY($1::uuid[]))',
+    'DELETE FROM public.members WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.staff_users WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.plans WHERE gym_id = ANY($1::uuid[])',
+    'DELETE FROM public.gyms WHERE id = ANY($1::uuid[])',
+  ]
+  for (const sql of statements) await prisma.$executeRawUnsafe(sql, gymIds)
 }
 
 try {
   const suffix = randomBytes(5).toString('hex')
   const email = (name) => `qa-${suffix}-${name}@example.test`
+
+  const staleGyms = await prisma.gym.findMany({
+    where: {
+      OR: [
+        { slug: { startsWith: 'qa-aforo-' } },
+        { slug: { startsWith: 'qa-cobros-' } },
+        { slug: { startsWith: 'qa-aprobacion-' } },
+      ],
+    },
+    select: { id: true },
+  })
+  if (staleGyms.length) {
+    const staleIds = staleGyms.map((gym) => gym.id)
+    const staleUploads = await prisma.upload.findMany({
+      where: { gymId: { in: staleIds } },
+      select: { objectKey: true },
+    })
+    console.log(`LIMPIEZA_INICIAL=${staleIds.length}`)
+    await cleanupGymIds(staleIds, staleUploads.map((upload) => upload.objectKey))
+  }
 
   const [gymA, gymB, gymApproval] = await Promise.all([
     prisma.gym.create({ data: { name: `QA aforo ${suffix}`, slug: `qa-aforo-${suffix}`, status: 'ACTIVE', capacity: 1 } }),
@@ -121,10 +186,18 @@ try {
   ])
   created.staffIds.push(staffA.id, ownerB.id, unverified.id)
 
+  const memberCodes = []
+  for (let index = 0; index < 3; index += 1) {
+    let code
+    do {
+      code = `LUD-${String(randomBytes(3).readUIntBE(0, 3) % 1_000_000).padStart(6, '0')}`
+    } while (await prisma.member.findFirst({ where: { code } }))
+    memberCodes.push(code)
+  }
   const [memberA1, memberA2, memberB] = await Promise.all([
-    prisma.member.create({ data: { gymId: gymA.id, code: `A1-${suffix}`, firstName: 'QA', lastName: 'A1', email: email('a1'), status: 'ACTIVE', emailVerified: true } }),
-    prisma.member.create({ data: { gymId: gymA.id, code: `A2-${suffix}`, firstName: 'QA', lastName: 'A2', email: email('a2'), status: 'ACTIVE', emailVerified: true } }),
-    prisma.member.create({ data: { gymId: gymB.id, code: `B1-${suffix}`, firstName: 'QA', lastName: 'B1', email: email('b1'), status: 'ACTIVE', emailVerified: true } }),
+    prisma.member.create({ data: { gymId: gymA.id, code: memberCodes[0], firstName: 'QA', lastName: 'A1', email: email('a1'), status: 'ACTIVE', emailVerified: true } }),
+    prisma.member.create({ data: { gymId: gymA.id, code: memberCodes[1], firstName: 'QA', lastName: 'A2', email: email('a2'), status: 'ACTIVE', emailVerified: true } }),
+    prisma.member.create({ data: { gymId: gymB.id, code: memberCodes[2], firstName: 'QA', lastName: 'B1', email: email('b1'), status: 'ACTIVE', emailVerified: true } }),
   ])
   created.memberIds.push(memberA1.id, memberA2.id, memberB.id)
 
@@ -231,17 +304,13 @@ try {
   const chargeBase = {
     memberId: memberB.id, planId: planB.id, amount: 200, currency: 'MXN', method: 'cash',
   }
-  await expectCode('F-09 importe distinto del plan', call('POST', '/api/payments/charge', {
-    headers: webB, body: { ...chargeBase, amount: 400, idempotencyKey: `qa-bad-${suffix}` },
-  }), 400, 'VALIDATION_ERROR')
-  await expectCode('F-21 Idempotency-Key corta', call('POST', '/api/payments/charge', {
-    headers: webB, body: { ...chargeBase, idempotencyKey: 'corta' },
-  }), 400, 'VALIDATION_ERROR')
+  await expectCode('F-09 importe distinto del plan', charge(webB, { ...chargeBase, amount: 400 }, `qa-bad-${suffix}`), 400, 'VALIDATION_ERROR')
+  await expectCode('F-21 Idempotency-Key corta', charge(webB, chargeBase, 'corta'), 400, 'VALIDATION_ERROR')
 
   const idemKey = `qa-${suffix}-doble-cobro-01`
   const [pay1, pay2] = await Promise.all([
-    call('POST', '/api/payments/charge', { headers: webB, body: { ...chargeBase, idempotencyKey: idemKey } }),
-    call('POST', '/api/payments/charge', { headers: webB, body: { ...chargeBase, idempotencyKey: idemKey } }),
+    charge(webB, chargeBase, idemKey),
+    charge(webB, chargeBase, idemKey),
   ])
   const paymentCount = await prisma.payment.count({ where: { gymId: gymB.id, idempotencyKey: idemKey } })
   ok('F-10 doble cobro con misma clave',
@@ -250,10 +319,8 @@ try {
     `HTTP=${pay1.status}/${pay2.status} filas=${paymentCount}`)
 
   // F-12: folios concurrentes; la base los serializa sin duplicados.
-  const folioRequests = Array.from({ length: 5 }, (_, index) => call('POST', '/api/payments/charge', {
-    headers: webB,
-    body: { ...chargeBase, idempotencyKey: `qa-${suffix}-folio-${String(index).padStart(2, '0')}` },
-  }))
+  const folioRequests = Array.from({ length: 5 }, (_, index) =>
+    charge(webB, chargeBase, `qa-${suffix}-folio-${String(index).padStart(2, '0')}`))
   const folioResults = await Promise.all(folioRequests)
   const receipts = folioResults.map((r) => r.data?.receiptNumber).filter(Boolean)
   const values = receipts.map(receiptValue).sort((a, b) => a - b)
@@ -308,35 +375,8 @@ try {
   if (failures.length) process.exitCode = 1
 } finally {
   try {
-    const gymIds = created.gymIds
-    const memberIds = created.memberIds
-    const staffIds = created.staffIds
-    if (created.objectKeys.length) {
-      await prisma.$executeRawUnsafe(`DELETE FROM public.storage_objects WHERE key = ANY($1::text[])`, created.objectKeys)
-    }
-    if (memberIds.length) {
-      await prisma.auditLog.deleteMany({ where: { entity: 'member', entityId: { in: memberIds } } })
-      await prisma.memberSession.deleteMany({ where: { memberId: { in: memberIds } } })
-      await prisma.accessEvent.deleteMany({ where: { memberId: { in: memberIds } } })
-      await prisma.membership.deleteMany({ where: { memberId: { in: memberIds } } })
-    }
-    if (staffIds.length) {
-      await prisma.refreshToken.deleteMany({ where: { staffId: { in: staffIds } } })
-      await prisma.memberSession.deleteMany({ where: { memberId: { in: staffIds } } })
-    }
-    if (gymIds.length) {
-      await prisma.$executeRawUnsafe(`DELETE FROM public.audit_logs WHERE gym_id = ANY($1::uuid[])`, gymIds)
-      await prisma.$executeRawUnsafe(`DELETE FROM public.receipt_counters WHERE gym_id = ANY($1::uuid[])`, gymIds)
-      await prisma.cashMovement.deleteMany({ where: { cashSession: { gymId: { in: gymIds } } } })
-      await prisma.payment.deleteMany({ where: { gymId: { in: gymIds } } })
-      await prisma.cashSession.deleteMany({ where: { gymId: { in: gymIds } } })
-      await prisma.upload.deleteMany({ where: { gymId: { in: gymIds } } })
-      await prisma.gymMembership.deleteMany({ where: { gymId: { in: gymIds } } })
-      await prisma.plan.deleteMany({ where: { gymId: { in: gymIds } } })
-    }
-    if (memberIds.length) await prisma.member.deleteMany({ where: { id: { in: memberIds } } })
-    if (staffIds.length) await prisma.staffUser.deleteMany({ where: { id: { in: staffIds } } })
-    if (gymIds.length) await prisma.gym.deleteMany({ where: { id: { in: gymIds } } })
+    await cleanupGymIds(created.gymIds, created.objectKeys)
+    console.log(`LIMPIEZA_FINAL=gyms=${created.gymIds.length}`)
   } catch (error) {
     console.log(`LIMPIEZA_FALLIDA=${error instanceof Error ? error.message : 'error'}`)
     process.exitCode = 1
