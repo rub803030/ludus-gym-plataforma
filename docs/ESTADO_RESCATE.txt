@@ -1,11 +1,10 @@
 ================================================================================
-ESTADO DEL RESCATE - RAMA rescue/release-ready
+ESTADO DEL RESCATE - RAMA release/market-ready
 ================================================================================
 
-Fecha: 2026-11-30
+Fecha: 2026-12-01
 Rama base: master @ c9a0d2e1f2469337c2a83e5adc19e45423edf296
-Rama de trabajo: rescue/release-ready
-Codigo desplegado: dbbac63 (los commits posteriores son solo documentacion)
+Rama de trabajo: release/market-ready @ da920dd
 Veredicto: APTO PARA MERGE Y RELEASE de API, web y Android.
            iOS queda explicitamente fuera del gate por decision del responsable.
 
@@ -34,21 +33,23 @@ el almacenamiento de produccion a Postgres con STORAGE_DRIVER=database:
   - apply-sql-migrations.mjs aplica 0014 en cada deploy (idempotente).
   - /api/uploads/presign devuelve una URL firmada con HMAC y expiracion de
     15 minutos; /api/uploads/store/:key valida tamano, sha256 y magic bytes;
-    /api/uploads/files/:key exige sesion y aislelamiento por gym activo.
+    /api/uploads/files/:key exige sesion y aislamiento por gym activo.
   - Los secretos S3 siguen presentes pero NO se usan en produccion.
+  - El QA de lanzamiento ejecuto la ruta completa (presign, store, reintento
+    idempotente y descarga 200/404 por gym) en el run 46690941882.
 
 --------------------------------------------------------------------------------
 2. VALIDACION LOCAL FINAL (evidencia real)
 --------------------------------------------------------------------------------
 
-pnpm --filter @ludus/api db:generate   OK - Prisma Client 5.22.0
-pnpm typecheck                         OK - 4 tareas, 3 paquetes
-pnpm test                              OK - 57 pruebas (44 API + 13 shared)
-pnpm lint                              OK - 3 paquetes
-pnpm build                             OK - 21 rutas web + API compila
-node --check apps/api/scripts/*.mjs    OK - scripts de QA sin errores de sintaxis
-git diff --check                       OK - sin whitespace roto
-git log -1 --format='%an <%ae>%n%b'    OK - autor rub803030 + 2 trailers
+pnpm --filter <paquete> exec tsc --noEmit OK - shared, api y web
+pnpm --filter <paquete> exec vitest run   OK - 58 pruebas (45 API + 13 shared)
+pnpm --filter <paquete> build             OK - shared, api y web (20 rutas web)
+node --check apps/api/scripts/*.mjs      OK - scripts de QA sin errores de sintaxis
+git diff --check                          OK - sin whitespace roto
+git log -1 --format='%an <%ae>%n%b'       OK - autor rub803030 + 2 trailers
+
+Turbo no se usa localmente: Node 26.7.0 rompe `spawn` con UNKNOWN.
 
 --------------------------------------------------------------------------------
 3. GATES DE LANZAMIENTO
@@ -59,8 +60,8 @@ G1. MIGRACIONES - OK (staging y produccion)
     283 filas. Aplicadas 0008, 0009, 0010, 0011, 0012 y 0013; verificacion:
     socios sin afiliacion = 0, ultimo folio = 8, RLS y dedupe por tenant OK.
     Produccion: release_command ejecuto apply-sql-migrations.mjs en los runs
-    46474814257, 46476040919 y 46476553183; el ultimo termino en verde.
-    verify-prod (run 46476302922) confirmo:
+    46474814257, 46476040919, 46476553183 y 46690624402; el ultimo termino en verde.
+    verify-prod (run 46691112561) confirmo:
       PRODUCTION_STATE {"gimnasios":1,"gimnasios_activos":1,
       "afiliaciones":1,"afiliaciones_activas":1,"socios_sin_afiliacion":4,
       "administradores":3,"contadores":1,"ultimo_folio":8,
@@ -81,38 +82,44 @@ G2. SECRETOS - OK (verificados por nombre y digest, sin valores)
     actuales no son necesarias para operar y no se usan desde la API.
 
 G3. DESPLIEGUE - OK
-    Web: deployment dpl_6XVoZ75GmAdZRg6tXyWgvNUzQr84; alias
-    https://ludus-gym-plataforma.vercel.app. Verificado el 2026-11-30 con
-    curl -L: /privacidad 200, /approve-gym 200, /admin/gyms 200 (307 -> login).
+    Web: deployment dpl_A6VHHxWUGrtBjUorrojqzJnmWyzK con el codigo de da920dd;
+    alias https://ludus-gym-plataforma.vercel.app. Verificado el 2026-12-01:
+    /apk 200, /terminos 200, /privacidad 200 y descarga directa del APK 200 con
+    25079987 bytes y SHA-256
+    4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9.
+    El workflow `Deploy web` de GitHub Actions sigue fallando por token invalido
+    (run 46480087597); se despliego con la CLI local desde la raiz del repo.
     API: Fly app ludus-gym-plataforma-api, owner personal, hostname
-    ludus-gym-plataforma-api.fly.dev. Ultimo deploy 46476553183 en verde;
+    ludus-gym-plataforma-api.fly.dev. Ultimo deploy 46690624402 en verde;
     release_command completo y maquina en estado good.
-    /health y /health/ready respondieron 200 en los runs 46475225485 y
-    46476302922. readiness: database ok=true, cache ok=true (memory).
+    /health y /health/ready respondieron 200 en el run 46691112561.
 
-G4. QA - OK para el alcance de lanzamiento
-    Local: 57/57 pruebas.
+G4. QA - OK (alcance completo de lanzamiento)
+    Local: 58/58 pruebas (45 API + 13 shared).
     Staging: QA real 4/4 (admin, owner, member mobile, liveness).
-    Produccion: QA en vivo 13/13 en el run 46476810658:
+    Produccion: QA en vivo 13/13 en el run 46691113017:
       liveness y readiness 200; socio mobile /me 200; QR MEMBER/mobile 200;
       CROSS_GYM_PASS en QR y en evento offline; NO_GYM en check-in sin
       afiliacion; GYM_NOT_ACTIVE con gimnasio inexistente; ADMIN lista
       pendientes 200; socio sin acceso admin 403; QR denegado a ADMIN web 403;
       socio sin permiso de aforo 403; token de verificacion invalido 400
       VERIFICATION_TOKEN_INVALID.
-    El run 46476303414 detecto que el script apuntaba a /api/admin/gyms en vez
-    de /api/admin/gyms/pending; se corrigio en dbbac63 y se repitio en verde.
-    Escenarios extendidos que requieren datos sinteticos o concurrencia real no
-    se repitieron en produccion: dos afiliaciones simultaneas, aforo concurrente,
-    doble cobro, reembolso, folios concurrentes, aprobacion concurrente y
-    reenvio offline positivo. Estan documentados en docs/QA.md.
+    QA de lanzamiento con datos sinteticos: run 46690941882, MARKET_QA_OK con
+    todos los escenarios F-01..F-23 aplicables: aforo concurrente, verificar
+    correo, aprobacion concurrente, doble cobro, folios concurrentes, reembolso
+    por gym, offline con dedupe y storage database E2E. Los residuos se
+    eliminaron por ID (LIMPIEZA_FINAL=gyms=3).
+    Los runs 46683407789, 46684359875 y 46690000608 detectaron fallos reales
+    (Content-Type del script, rol del token, FK de uploads para MEMBER, timeout
+    de transaccion y pool de Prisma agotado). Se corrigieron en 19842d8,
+    d4064bb, 94a1c87 y da920dd antes del run verde.
 
 G5. MOVIL Y iOS - Android OK / iOS en espera
     Android con Temurin 17: testDebugUnitTest, lintDebug y assembleRelease en
     verde. APK local C:\Users\rubnl\Downloads\ludus-gym-v0.2.0-r5.apk,
     versionCode=5, versionName=0.2.0, firma v2, SHA-256
     4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9.
-    No se publica en Play Store.
+    No se publica en Play Store; entrega local en /apk y descarga directa.
     iOS: LudusGYM.xcodeproj ilegible (xcodebuild exit 74) y sin macOS/Xcode.
     Queda fuera del gate por decision explicita del responsable.
 
@@ -130,6 +137,7 @@ verificaciones.
 5. ESTADO FINAL
 --------------------------------------------------------------------------------
 
-Codigo, secretos activos, migraciones, despliegue, QA de API, web y Android:
-verificados con evidencia real. PR #1 queda lista para fusionar en master.
-iOS no se declara soportado. Ningun servicio de pago nuevo fue contratado.
+Codigo, secretos activos, migraciones, despliegue, QA de API, QA de lanzamiento,
+web y Android: verificados con evidencia real. La rama release/market-ready
+queda lista para fusionar en master. iOS no se declara soportado. Ningun
+servicio de pago nuevo fue contratado.

@@ -46,7 +46,17 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 4. Configurar los secretos de Resend en Fly (`fly secrets set RESEND_API_KEY=... EMAIL_FROM='...' WEB_APP_URL=...`). Reiniciar la API.
 5. Desplegar API y Web.
 6. Verificar `/health` en Fly y el login web en Vercel (la respuesta devuelve `csrfToken` y 4 cookies de sesión). Probar también `/verify-email` desde el correo recibido.
-7. Publicar la APK firmada en `apps/web/public/downloads/` y verificarla en `/apk` y con SHA-256 (ver `docs/QA.md`). La publicación en Play Console queda documentada en `docs/runbooks/android-release.md` para una fase posterior.
+7. Publicar la APK firmada en `apps/web/public/downloads/` y verificarla en `/apk`, `/terminos`, `/privacidad` y con SHA-256 (ver `docs/QA.md`). La publicación en Play Console queda documentada en `docs/runbooks/android-release.md` para una fase posterior.
+
+## Despliegue verificado de la release (2026-12-01)
+
+- API: `mode=deploy` en el run `46690624402` (commit `da920dd`), con `release_command` y migraciones idempotentes.
+- Verificación de producción: `mode=verify-prod` en el run `46691112561` (`/health` y `/health/ready` 200; `PRODUCTION_STATE` con `tabla_storage=1` e `indice_storage=1`).
+- QA en vivo: `mode=live-qa` en el run `46691113017` (`LIVE_QA_OK=13`).
+- QA de lanzamiento con datos sintéticos: `mode=market-qa` en el run `46690941882` (`MARKET_QA_OK`, limpieza por IDs y `LIMPIEZA_FINAL=gyms=3`).
+- Web: desplegada con `npx --yes vercel@67.0.0 deploy --prod --yes` **desde la raíz del repositorio**, deployment `dpl_A6VHHxWUGrtBjUorrojqzJnmWyzK`, alias `https://ludus-gym-plataforma.vercel.app`. Ejecutar la CLI desde `apps/web` falla porque el proyecto ya tiene configurado `apps/web` como Root Directory.
+- El workflow `Deploy web` de GitHub Actions sigue fallando con `The token provided via the --token option is not valid` (run `46480087597`); se usa la CLI local hasta corregir el secreto.
+- El pool de Prisma se amplía en tiempo de ejecución (`connection_limit=10`, `pool_timeout=20`) para cobros concurrentes; la URL del secreto no se modifica ni se imprime.
 
 ## Checklist de seguridad antes de vender
 
@@ -63,6 +73,7 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 - [ ] Backups automáticos de Supabase habilitados (**verificar en consola**).
 - [x] Verificación de correo obligatoria para STAFF y SOCIOS, con enlace de un solo uso y reenvío limitado.
 - [x] Pruebas de RBAC y build en CI en verde.
+- [x] QA de lanzamiento en producción con datos sintéticos y limpieza (run `46690941882`).
 
 ## Runbooks
 
