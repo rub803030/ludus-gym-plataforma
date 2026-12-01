@@ -19,6 +19,12 @@ describe('QR de acceso multi-tenant', () => {
     expect(decoded.offline).toBe(false)
   })
 
+  it('garantiza al menos 30 segundos de validez al emitir el pase', () => {
+    const qr = issueQr(MEMBER, GYM_A)
+    expect(new Date(qr.expiresAt).getTime() - Date.now()).toBeGreaterThanOrEqual(30_000)
+    expect(() => verifyQr(qr.token)).not.toThrow()
+  })
+
   it('incluye y valida gymId en la credencial offline', () => {
     const token = issueOfflineCredential(MEMBER, GYM_B)
     const decoded = verifyQr(token)
