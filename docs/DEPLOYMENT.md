@@ -55,7 +55,8 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 - QA en vivo: `mode=live-qa` en el run `46695005140` (`LIVE_QA_OK=13`).
 - QA de lanzamiento con datos sintéticos: `mode=market-qa` en los runs `46694685541` y `46694840717` (dos veces consecutivas, `MARKET_QA_OK`, limpieza por IDs y `LIMPIEZA_FINAL=gyms=3`).
 - Web: desplegada con `npx --yes vercel@67.0.0 deploy --prod --yes` **desde la raíz del repositorio**, deployment `dpl_A6VHHxWUGrtBjUorrojqzJnmWyzK`, alias `https://ludus-gym-plataforma.vercel.app`. Ejecutar la CLI desde `apps/web` falla porque el proyecto ya tiene configurado `apps/web` como Root Directory.
-- El workflow `Deploy web` de GitHub Actions sigue fallando con `The token provided via the --token option is not valid` (run `46480087597`); se usa la CLI local hasta corregir el secreto.
+- El workflow `Deploy web` de GitHub Actions quedo en verde en el run `46698172155`
+  tras corregir `VERCEL_TOKEN` y compilar `@ludus/shared` antes del build web.
 - El pool de Prisma se amplía en tiempo de ejecución (`connection_limit=10`, `pool_timeout=20`) para cobros concurrentes; la URL del secreto no se modifica ni se imprime.
 
 ## Reotorgamiento de acceso ADMIN

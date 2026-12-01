@@ -89,7 +89,8 @@ G3. DESPLIEGUE - OK
     25079987 bytes y SHA-256
     4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9.
     El workflow `Deploy web` de GitHub Actions sigue fallando por token invalido
-    (run 46480087597); se despliego con la CLI local desde la raiz del repo.
+    El workflow `Deploy web` quedo en verde en el run 46698172155 tras corregir
+    VERCEL_TOKEN y compilar @ludus/shared antes del build web.
     API: Fly app ludus-gym-plataforma-api, owner personal, hostname
     ludus-gym-plataforma-api.fly.dev. Ultimo deploy 46694363244 en verde;
     release_command completo y maquina en estado good. El commit final 75d0e26

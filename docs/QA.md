@@ -202,8 +202,9 @@ corrigio en 3816292 (PR #3) garantizando 30 s minimos de validez.
 --------------------------------------------------------------------------------
 
 D-01    Deploy web con vercel@67.0.0              OK - dpl_A6VHHxWUGrtBjUorrojqzJnmWyzK
-D-02    Codigo desplegado == d4a7c4c              OK (deploy desde la raiz del repo;
-                                                   75d0e26 solo anade script y docs)
+D-01b   Workflow `Deploy web` automatizado         OK - run 46698172155 (token corregido
+                                                   y build de @ludus/shared incluido)
+D-02    Codigo desplegado == 5f6bdd9              OK (deploy desde la raiz del repo)
 D-03    GET /apk, /terminos, /privacidad          200/200/200 en produccion
 D-04    Download directo APK                      200, 25079987 bytes, SHA-256
                                                   4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9
