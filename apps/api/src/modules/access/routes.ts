@@ -50,7 +50,7 @@ async function grantAccessWithCapacity(
     }
 
     return tx.accessEvent.create({ data: { gymId, ...data } })
-  })
+  }, { maxWait: 10_000, timeout: 30_000 })
 }
 
 function isDomainError(error: unknown): boolean {
