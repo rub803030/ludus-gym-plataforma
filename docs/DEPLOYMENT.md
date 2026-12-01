@@ -50,10 +50,10 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 
 ## Despliegue verificado de la release (2026-12-01)
 
-- API: `mode=deploy` en el run `46690624402` (commit `da920dd`), con `release_command` y migraciones idempotentes.
-- Verificación de producción: `mode=verify-prod` en el run `46691112561` (`/health` y `/health/ready` 200; `PRODUCTION_STATE` con `tabla_storage=1` e `indice_storage=1`).
-- QA en vivo: `mode=live-qa` en el run `46691113017` (`LIVE_QA_OK=13`).
-- QA de lanzamiento con datos sintéticos: `mode=market-qa` en el run `46690941882` (`MARKET_QA_OK`, limpieza por IDs y `LIMPIEZA_FINAL=gyms=3`).
+- API: `mode=deploy` en el run `46694363244` (runtime `d4a7c4c`; el commit final `75d0e26` solo añade script y documentación), con `release_command` y migraciones idempotentes.
+- Verificación de producción: `mode=verify-prod` en el run `46695005225` (`/health` y `/health/ready` 200; `PRODUCTION_STATE` con `tabla_storage=1` e `indice_storage=1`).
+- QA en vivo: `mode=live-qa` en el run `46695005140` (`LIVE_QA_OK=13`).
+- QA de lanzamiento con datos sintéticos: `mode=market-qa` en los runs `46694685541` y `46694840717` (dos veces consecutivas, `MARKET_QA_OK`, limpieza por IDs y `LIMPIEZA_FINAL=gyms=3`).
 - Web: desplegada con `npx --yes vercel@67.0.0 deploy --prod --yes` **desde la raíz del repositorio**, deployment `dpl_A6VHHxWUGrtBjUorrojqzJnmWyzK`, alias `https://ludus-gym-plataforma.vercel.app`. Ejecutar la CLI desde `apps/web` falla porque el proyecto ya tiene configurado `apps/web` como Root Directory.
 - El workflow `Deploy web` de GitHub Actions sigue fallando con `The token provided via the --token option is not valid` (run `46480087597`); se usa la CLI local hasta corregir el secreto.
 - El pool de Prisma se amplía en tiempo de ejecución (`connection_limit=10`, `pool_timeout=20`) para cobros concurrentes; la URL del secreto no se modifica ni se imprime.

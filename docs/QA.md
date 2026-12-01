@@ -3,8 +3,8 @@ QA - LUDUS GYM / RELEASE market-ready
 ================================================================================
 
 Fecha: 2026-12-01
-Rama: release/market-ready @ da920dd
-Estado: APTO PARA MERGE Y RELEASE de API, web y Android. iOS queda en espera.
+Rama: master @ 75d0e26 (PR #2 y PR #3 fusionados)
+Estado: APTO PARA RELEASE de API, web y Android. iOS queda en espera.
 
 Regla: un escenario solo se marca "Ejecutado" con comando + resultado observable.
 "No ejecutado" NO cuenta como aprobado, aunque el codigo exista.
@@ -17,7 +17,7 @@ ID      Comando                                   Resultado
 ------  ----------------------------------------  --------------------------------
 L-01    pnpm --filter @ludus/api db:generate      OK - Prisma Client 5.22.0
 L-02    pnpm --filter <paquete> exec tsc --noEmit OK - shared, api y web (3 paquetes)
-L-03    pnpm --filter <paquete> exec vitest run   OK - 58 pruebas (45 API + 13 shared)
+L-03    pnpm --filter <paquete> exec vitest run   OK - 59 pruebas (46 API + 13 shared)
 L-04    pnpm --filter <paquete> build             OK - shared, api y web (20 rutas web)
 L-05    node --check apps/api/scripts/*.mjs       OK - sintaxis de scripts de QA
 L-06    git diff --check                          OK - sin whitespace roto
@@ -138,7 +138,7 @@ migraciones.
 --------------------------------------------------------------------------------
 
 Script: apps/api/scripts/verify-live-api.mjs ejecutado dentro de la maquina Fly.
-Run final: 46691113017. Sin correos, sin cobros y sin eventos de acceso escritos.
+Run final: 46695005140. Sin correos, sin cobros y sin eventos de acceso escritos.
 
 ID      Escenario                                 Resultado
 ------  ----------------------------------------  ------------------------------
@@ -157,15 +157,16 @@ S-08    GET /api/access/occupancy (socio)         403 FORBIDDEN
 F-14    POST /api/auth/verify-email invalido      400 VERIFICATION_TOKEN_INVALID
 
 Resultado del run: LIVE_QA_OK=13. /health y /health/ready tambien verificados en
-el run 46691112561 (verify-prod).
+el run 46695005225 (verify-prod).
 
 --------------------------------------------------------------------------------
 4d. QA DE LANZAMIENTO CON DATOS SINTETICOS (2026-12-01)
 --------------------------------------------------------------------------------
 
 Script: apps/api/scripts/verify-market-readiness.mjs ejecutado dentro de Fly.
-Run final: 46690941882. Datos sinteticos creados con prefijo QA y eliminados por
-ID al final: LIMPIEZA_FINAL=gyms=3 (estado previo preservado).
+Runs finales: 46694685541 y 46694840717 (dos ejecuciones consecutivas en verde
+tras corregir el expirado intermitente del QR). Datos sinteticos creados con
+prefijo QA y eliminados por ID al final: LIMPIEZA_FINAL=gyms=3.
 
 ID      Escenario                                 Resultado
 ------  ----------------------------------------  ------------------------------
@@ -186,28 +187,30 @@ F-13    Reembolso de otro gym / propio gym         404 NOT_FOUND / 200 REFUNDED
 F-23    Presign + store + descarga aislada         201 driver=database; store 201/201;
                                                    descarga 200 en su gym, 404 en otro
 
-Resultado del run: OK MARKET_QA_OK :: escenarios=todos. Las lineas HTTP_ERR del
-log corresponden a aserciones negativas esperadas (403/404/409/400).
+Resultado de ambos runs: OK MARKET_QA_OK :: escenarios=todos. Las lineas
+HTTP_ERR del log corresponden a aserciones negativas esperadas (403/404/409/400).
 
 Los runs 46683407789, 46684359875 y 46690000608 detectaron problemas reales que
 se corrigieron antes del run verde: falta de Content-Type en el script, rol del
 token de QA, FK uploads.uploaded_by para sesiones MEMBER, timeout de transaccion
-y agotamiento del pool de Prisma (connection_limit=3). Ver commits 19842d8,
-d4064bb, 94a1c87 y da920dd.
+y agotamiento del pool de Prisma (connection_limit=3). El run 46693270880 detecto
+un QR con validez inferior a un segundo al caer al final del bucket de 30 s; se
+corrigio en 3816292 (PR #3) garantizando 30 s minimos de validez.
 
 --------------------------------------------------------------------------------
 5. DESPLIEGUE
 --------------------------------------------------------------------------------
 
 D-01    Deploy web con vercel@67.0.0              OK - dpl_A6VHHxWUGrtBjUorrojqzJnmWyzK
-D-02    Codigo desplegado == da920dd              OK (deploy desde la raiz del repo)
+D-02    Codigo desplegado == d4a7c4c              OK (deploy desde la raiz del repo;
+                                                   75d0e26 solo anade script y docs)
 D-03    GET /apk, /terminos, /privacidad          200/200/200 en produccion
 D-04    Download directo APK                      200, 25079987 bytes, SHA-256
                                                   4BF9B01BD79604B791DB70658F8AC0EBC1D2B6AC58B1931A5D9D474D657243D9
-D-05    Deploy API + migraciones en Fly            OK - run 46690624402
-D-06    /health y /health/ready en vivo            200/200 - run 46691112561
-D-07    QA en vivo                                 LIVE_QA_OK=13 - run 46691113017
-D-08    QA de lanzamiento                          MARKET_QA_OK - run 46690941882
+D-05    Deploy API + migraciones en Fly            OK - run 46694363244
+D-06    /health y /health/ready en vivo            200/200 - run 46695005225
+D-07    QA en vivo                                 LIVE_QA_OK=13 - run 46695005140
+D-08    QA de lanzamiento                          MARKET_QA_OK - runs 46694685541 y 46694840717
 D-09    Secretos por digest                        OK - run 46476967939
 D-10    STORAGE_DRIVER=database                    OK - run 46474647565
 
@@ -238,8 +241,8 @@ No se publica la APK en Play Store: entrega local en /apk y descarga directa.
 [x] G1 migraciones aplicadas y verificadas en staging y produccion
 [x] G2 secretos activos verificados por nombre/digest sin imprimir valores
 [x] G3 web y API desplegadas con el commit de esta rama
-[x] G4 QA de API en produccion (13/13 live), QA de lanzamiento completo y
-    58 pruebas locales
+[x] G4 QA de API en produccion (13/13 live), QA de lanzamiento completo dos veces
+    consecutivas y 59 pruebas locales
 [x] G5 Android compilado y APK firmada con hash documentado
 [x] iOS queda fuera del gate por decision explicita
 

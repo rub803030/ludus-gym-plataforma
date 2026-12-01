@@ -4,8 +4,8 @@ ESTADO DEL RESCATE - RAMA release/market-ready
 
 Fecha: 2026-12-01
 Rama base: master @ c9a0d2e1f2469337c2a83e5adc19e45423edf296
-Rama de trabajo: release/market-ready @ da920dd
-Veredicto: APTO PARA MERGE Y RELEASE de API, web y Android.
+Rama final: master @ 75d0e26 (PR #2 y PR #3 fusionados)
+Veredicto: APTO PARA RELEASE de API, web y Android.
            iOS queda explicitamente fuera del gate por decision del responsable.
 
 Regla aplicada: ningun gate se marco verde por inferencia. Cada estado tiene un
@@ -43,7 +43,7 @@ el almacenamiento de produccion a Postgres con STORAGE_DRIVER=database:
 --------------------------------------------------------------------------------
 
 pnpm --filter <paquete> exec tsc --noEmit OK - shared, api y web
-pnpm --filter <paquete> exec vitest run   OK - 58 pruebas (45 API + 13 shared)
+pnpm --filter <paquete> exec vitest run   OK - 59 pruebas (46 API + 13 shared)
 pnpm --filter <paquete> build             OK - shared, api y web (20 rutas web)
 node --check apps/api/scripts/*.mjs      OK - scripts de QA sin errores de sintaxis
 git diff --check                          OK - sin whitespace roto
@@ -60,8 +60,9 @@ G1. MIGRACIONES - OK (staging y produccion)
     283 filas. Aplicadas 0008, 0009, 0010, 0011, 0012 y 0013; verificacion:
     socios sin afiliacion = 0, ultimo folio = 8, RLS y dedupe por tenant OK.
     Produccion: release_command ejecuto apply-sql-migrations.mjs en los runs
-    46474814257, 46476040919, 46476553183 y 46690624402; el ultimo termino en verde.
-    verify-prod (run 46691112561) confirmo:
+    46474814257, 46476040919, 46476553183, 46690624402 y 46694363244; el ultimo
+    termino en verde.
+    verify-prod (run 46695005225) confirmo:
       PRODUCTION_STATE {"gimnasios":1,"gimnasios_activos":1,
       "afiliaciones":1,"afiliaciones_activas":1,"socios_sin_afiliacion":4,
       "administradores":3,"contadores":1,"ultimo_folio":8,
@@ -90,29 +91,33 @@ G3. DESPLIEGUE - OK
     El workflow `Deploy web` de GitHub Actions sigue fallando por token invalido
     (run 46480087597); se despliego con la CLI local desde la raiz del repo.
     API: Fly app ludus-gym-plataforma-api, owner personal, hostname
-    ludus-gym-plataforma-api.fly.dev. Ultimo deploy 46690624402 en verde;
-    release_command completo y maquina en estado good.
-    /health y /health/ready respondieron 200 en el run 46691112561.
+    ludus-gym-plataforma-api.fly.dev. Ultimo deploy 46694363244 en verde;
+    release_command completo y maquina en estado good. El commit final 75d0e26
+    solo anade un script operativo y documentacion, sin cambios de runtime.
+    /health y /health/ready respondieron 200 en el run 46695005225.
 
 G4. QA - OK (alcance completo de lanzamiento)
-    Local: 58/58 pruebas (45 API + 13 shared).
+    Local: 59/59 pruebas (46 API + 13 shared).
     Staging: QA real 4/4 (admin, owner, member mobile, liveness).
-    Produccion: QA en vivo 13/13 en el run 46691113017:
+    Produccion: QA en vivo 13/13 en el run 46695005140:
       liveness y readiness 200; socio mobile /me 200; QR MEMBER/mobile 200;
       CROSS_GYM_PASS en QR y en evento offline; NO_GYM en check-in sin
       afiliacion; GYM_NOT_ACTIVE con gimnasio inexistente; ADMIN lista
       pendientes 200; socio sin acceso admin 403; QR denegado a ADMIN web 403;
       socio sin permiso de aforo 403; token de verificacion invalido 400
       VERIFICATION_TOKEN_INVALID.
-    QA de lanzamiento con datos sinteticos: run 46690941882, MARKET_QA_OK con
-    todos los escenarios F-01..F-23 aplicables: aforo concurrente, verificar
-    correo, aprobacion concurrente, doble cobro, folios concurrentes, reembolso
-    por gym, offline con dedupe y storage database E2E. Los residuos se
-    eliminaron por ID (LIMPIEZA_FINAL=gyms=3).
+    QA de lanzamiento con datos sinteticos: runs 46694685541 y 46694840717,
+    MARKET_QA_OK en dos ejecuciones consecutivas con todos los escenarios
+    F-01..F-23 aplicables: aforo concurrente, verificar correo, aprobacion
+    concurrente, doble cobro, folios concurrentes, reembolso por gym, offline con
+    dedupe y storage database E2E. Los residuos se eliminaron por ID
+    (LIMPIEZA_FINAL=gyms=3).
     Los runs 46683407789, 46684359875 y 46690000608 detectaron fallos reales
     (Content-Type del script, rol del token, FK de uploads para MEMBER, timeout
     de transaccion y pool de Prisma agotado). Se corrigieron en 19842d8,
-    d4064bb, 94a1c87 y da920dd antes del run verde.
+    d4064bb, 94a1c87 y da920dd. El run 46693270880 detecto un QR con validez
+    inferior a un segundo al final del bucket de 30 s; se corrigio en 3816292
+    (PR #3) garantizando 30 s minimos.
 
 G5. MOVIL Y iOS - Android OK / iOS en espera
     Android con Temurin 17: testDebugUnitTest, lintDebug y assembleRelease en
@@ -138,6 +143,8 @@ verificaciones.
 --------------------------------------------------------------------------------
 
 Codigo, secretos activos, migraciones, despliegue, QA de API, QA de lanzamiento,
-web y Android: verificados con evidencia real. La rama release/market-ready
-queda lista para fusionar en master. iOS no se declara soportado. Ningun
-servicio de pago nuevo fue contratado.
+web y Android: verificados con evidencia real. PR #2 y PR #3 estan fusionados en
+master. El acceso ADMIN global de rubnlira2@gmail.com fue reotorgado con el
+script apps/api/scripts/grant-admin.mjs: login web real HTTP 200 con rol ADMIN,
+sin imprimir la contraseña. iOS no se declara soportado. Ningun servicio de pago
+nuevo fue contratado.
