@@ -92,16 +92,30 @@ export async function registerStorageRoutes(app: FastifyInstance): Promise<void>
       throw new DomainError('VALIDATION_ERROR', 'El contenido del archivo no coincide con el tipo declarado', 415)
     }
     const principal = getPrincipal(req)
+    const gymId = gymIdOf(req)
     const rawExtension = body.fileName.split('.').pop()?.toLowerCase() ?? ''
     const extension = /^[a-z0-9]{1,10}$/.test(rawExtension) ? rawExtension : 'bin'
-    const objectKey = `${gymIdOf(req)}/${body.purpose}/${randomUUID()}.${extension}`
+    const objectKey = `${gymId}/${body.purpose}/${randomUUID()}.${extension}`
     const env = loadEnv()
     const sha256 = body.sha256.toLowerCase()
 
+    // La tabla uploads exige un staff_user como autor; las sesiones MEMBER
+    // se atribuyen al personal del gimnasio para no romper la FK.
+    let uploadedBy = principal.id
+    if (principal.role === 'MEMBER') {
+      const staff = await prisma.staffUser.findFirst({
+        where: { gymId, deletedAt: null },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      })
+      if (!staff) throw new DomainError('NO_GYM', 'El gimnasio no tiene personal registrado para la subida', 403)
+      uploadedBy = staff.id
+    }
+
     await prisma.upload.create({
       data: {
-        gymId: principal.gymId,
-        uploadedBy: principal.id,
+        gymId,
+        uploadedBy,
         objectKey,
         mimeType,
         sizeBytes: body.sizeBytes,

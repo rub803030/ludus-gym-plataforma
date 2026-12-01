@@ -69,6 +69,9 @@ function mobileHeaders(memberId, gymId) {
 
 async function call(method, path, options = {}) {
   const headers = { ...(options.headers ?? {}) }
+  if (options.body !== undefined && !headers['Content-Type'] && !headers['content-type']) {
+    headers['Content-Type'] = 'application/json'
+  }
   const response = await fetch(`${apiBase}${path}`, {
     method,
     headers,
@@ -80,6 +83,10 @@ async function call(method, path, options = {}) {
     data = JSON.parse(buffer.toString('utf8'))
   } catch {
     data = null
+  }
+  if (!response.ok) {
+    const preview = buffer.toString('utf8').replace(/\s+/g, ' ').slice(0, 240)
+    console.log(`HTTP_ERR ${method} ${path.split('?')[0]} ${response.status} ${preview}`)
   }
   return { status: response.status, data, buffer }
 }
@@ -175,7 +182,7 @@ try {
   const passwordHash = hashPassword(password)
   const [staffA, ownerB, unverified] = await Promise.all([
     prisma.staffUser.create({ data: {
-      gymId: gymA.id, email: email('staff'), passwordHash, fullName: 'QA Staff', role: 'STAFF', emailVerified: true,
+      gymId: gymA.id, email: email('staff'), passwordHash, fullName: 'QA Owner A', role: 'OWNER', emailVerified: true,
     } }),
     prisma.staffUser.create({ data: {
       gymId: gymB.id, email: email('owner'), passwordHash, fullName: 'QA Owner', role: 'OWNER', emailVerified: true,
@@ -327,7 +334,7 @@ try {
   const consecutive = values.length === 5 && values.every((v, i) => i === 0 || v === values[i - 1] + 1)
   ok('F-12 folios concurrentes consecutivos',
     folioResults.every((r) => r.status === 201) && new Set(receipts).size === 5 && consecutive,
-    `folios=${receipts.join(',')}`)
+    `HTTP=${folioResults.map((r) => r.status).join('/')} folios=${receipts.join(',')}`)
 
   // F-13: reembolso y aislamiento por gimnasio.
   const refundId = pay1.data?.id
