@@ -33,6 +33,23 @@ export async function idempotencyGuard(req: FastifyRequest, reply: FastifyReply)
 
   const acquired = await getCache().set(lock, req.method, 'EX', IDEMPOTENCY_TTL_SECONDS, 'NX')
   if (acquired !== 'OK') {
+    // Un reintento concurrente de la misma clave debe recibir la misma
+    // respuesta, no un 409: esperamos brevemente a que la primera petición
+    // publique su resultado y lo reutilizamos.
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const pending = await getCache().get(response)
+      if (pending) {
+        try {
+          const saved = JSON.parse(pending) as { status: number; body: unknown }
+          void reply.code(saved.status).send(saved.body)
+          return
+        } catch {
+          await getCache().del(response)
+          break
+        }
+      }
+    }
     throw new DomainError('IDEMPOTENCY_REPLAY', 'Esta operación ya fue procesada', 409)
   }
   req.idempotencyKey = key

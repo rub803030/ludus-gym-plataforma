@@ -219,7 +219,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           },
         })
         return { payment, plan, member, sessionId: session.id }
-      })
+      }, { maxWait: 10_000, timeout: 30_000 })
 
       await writeAudit({
         gymId: principal.gymId,
@@ -271,7 +271,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           },
         })
       }
-    })
+    }, { maxWait: 10_000, timeout: 30_000 })
     await writeAudit({
       gymId: principal.gymId,
       actorId: principal.id,

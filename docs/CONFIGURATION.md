@@ -43,7 +43,7 @@ entre dominios distintos.
 | `API_UPSTREAM_URL` | Vercel | `https://ludus-gym-plataforma-api.fly.dev` |
 | `CORS_ORIGIN` | Fly.io | `https://ludus-gym-plataforma.vercel.app` |
 | `REDIS_URL` | Fly.io | vacío con una sola instancia; Redis compartido al escalar |
-| `S3_*` | Fly.io | Proveedor S3/R2 real configurado en secretos |
+| `STORAGE_DRIVER` | Fly.io | `database` en producción; con `s3` exige endpoint HTTPS y claves distintas |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | Fly.io | Servidor SMTP por defecto para la rotación (por ejemplo `smtp.gmail.com`, `587`, `false`). Sin dominio ni DNS |
 | `SMTP_USER`, `SMTP_PASSWORD` | Fly.io (secretos) | Cuenta única alternativa a la rotación. `EMAIL_FROM` debe usar la misma dirección |
 | `SMTP_ACCOUNTS` | Fly.io (secreto JSON) | Cuentas `{user,password,from?,host?,port?,secure?}` que se rotan por cupo diario |

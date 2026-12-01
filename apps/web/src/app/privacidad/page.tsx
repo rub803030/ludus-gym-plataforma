@@ -99,11 +99,14 @@ export default function PrivacyPage() {
           </div>
         </div>
 
-        <p className="mt-10 border-t border-hairline pt-6 text-xs text-muted">
+        <div className="mt-10 flex flex-wrap gap-6 border-t border-hairline pt-6 text-xs text-muted">
           <a className="text-ink underline underline-offset-4" href="/apk">
-            Volver a la descarga de la app
+            Descarga de la app
           </a>
-        </p>
+          <a className="text-ink underline underline-offset-4" href="/terminos">
+            Términos de uso
+          </a>
+        </div>
       </section>
     </main>
   )

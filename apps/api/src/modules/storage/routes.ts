@@ -92,15 +92,30 @@ export async function registerStorageRoutes(app: FastifyInstance): Promise<void>
       throw new DomainError('VALIDATION_ERROR', 'El contenido del archivo no coincide con el tipo declarado', 415)
     }
     const principal = getPrincipal(req)
-    const extension = body.fileName.split('.').pop()?.toLowerCase() ?? 'bin'
-    const objectKey = `${gymIdOf(req)}/${body.purpose}/${randomUUID()}.${extension}`
+    const gymId = gymIdOf(req)
+    const rawExtension = body.fileName.split('.').pop()?.toLowerCase() ?? ''
+    const extension = /^[a-z0-9]{1,10}$/.test(rawExtension) ? rawExtension : 'bin'
+    const objectKey = `${gymId}/${body.purpose}/${randomUUID()}.${extension}`
     const env = loadEnv()
     const sha256 = body.sha256.toLowerCase()
 
+    // La tabla uploads exige un staff_user como autor; las sesiones MEMBER
+    // se atribuyen al personal del gimnasio para no romper la FK.
+    let uploadedBy = principal.id
+    if (principal.role === 'MEMBER') {
+      const staff = await prisma.staffUser.findFirst({
+        where: { gymId, deletedAt: null },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      })
+      if (!staff) throw new DomainError('NO_GYM', 'El gimnasio no tiene personal registrado para la subida', 403)
+      uploadedBy = staff.id
+    }
+
     await prisma.upload.create({
       data: {
-        gymId: principal.gymId,
-        uploadedBy: principal.id,
+        gymId,
+        uploadedBy,
         objectKey,
         mimeType,
         sizeBytes: body.sizeBytes,
@@ -148,7 +163,7 @@ export async function registerStorageRoutes(app: FastifyInstance): Promise<void>
 
   // Subida directa para el modo `database`. La URL está firmada con CSRF_SECRET
   // y expira en 15 minutos; no requiere sesión, pero sí el guard CSRF global.
-  app.put('/api/uploads/store/:key', async (req, reply) => {
+  app.put('/api/uploads/store/:key', { bodyLimit: 15 * 1024 * 1024 }, async (req, reply) => {
     const env = loadEnv()
     if (env.STORAGE_DRIVER !== 'database') {
       throw new DomainError('NOT_FOUND', 'Ruta no disponible', 404)
@@ -178,14 +193,18 @@ export async function registerStorageRoutes(app: FastifyInstance): Promise<void>
     if (!matchesMagic(buffer, upload.mimeType)) {
       throw new DomainError('VALIDATION_ERROR', 'El contenido del archivo no coincide con el tipo declarado', 415)
     }
-    await prisma.storageObject.create({
-      data: {
+    // Reintentos de la misma URL: el contenido ya fue validado y es idéntico,
+    // así que devolvemos éxito sin duplicar ni lanzar P2002.
+    await prisma.storageObject.upsert({
+      where: { key },
+      create: {
         key,
         data: buffer,
         mimeType: upload.mimeType,
         sizeBytes: upload.sizeBytes,
         sha256: upload.sha256,
       },
+      update: {},
     })
     reply.code(201)
     return { objectKey: key, key, driver: 'database' }

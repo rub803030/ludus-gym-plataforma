@@ -8,8 +8,8 @@
 | API | Fly.io | https://ludus-gym-plataforma-api.fly.dev (Dockerfile `infra/docker/Dockerfile.api`, config en `fly.toml`) |
 | Base de datos | Supabase (ya configurada) | Pooler para `DATABASE_URL`; conexión directa para `DIRECT_URL` |
 | Redis | Store local (1 instancia) | Fly trial no permite add-on de pago; añadir Upstash antes de escalar a varias instancias |
-| Almacenamiento | S3/R2 real | Presigned URLs, reemplaza MinIO local |
-| App Android | Google Play | `./gradlew :app:bundleRelease` |
+| Almacenamiento | PostgreSQL/Supabase | `STORAGE_DRIVER=database`, tabla `storage_objects`; URLs firmadas por HMAC |
+| App Android | Descarga directa | APK firmada en `/apk`; Play Store queda para una publicación futura |
 
 ## Variables de entorno de producción
 
@@ -30,8 +30,8 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 
 ## Pasos
 
-1. Aplicar migraciones SQL reales con `python scripts/apply-all-migrations.py` (lee `.env.local`, usa `DIRECT_URL` y aplica `0001`…`0005` más los seeds). El script `db:migrate` de Prisma no aplica estas SQL.
-2. Verificar RLS: las 25 tablas `public` deben tener `relrowsecurity = true` y 26 políticas.
+1. Desplegar la API desde GitHub Actions (`Deploy API a Fly`, `mode=deploy`). El `release_command` ejecuta `node apps/api/scripts/apply-sql-migrations.mjs`, que aplica `0008`…`0014` de forma idempotente. **No usar** `scripts/apply-all-migrations.py` en BD real: reaplica seeds y sobrescribe verificaciones.
+2. Verificar RLS y el estado final con `mode=verify-prod` (`PRODUCTION_STATE`). La migración `0014` crea `storage_objects`; los secretos S3 existentes no se usan con `STORAGE_DRIVER=database`.
 3. Crear el primer OWNER:
 
    ```bash
@@ -46,7 +46,17 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 4. Configurar los secretos de Resend en Fly (`fly secrets set RESEND_API_KEY=... EMAIL_FROM='...' WEB_APP_URL=...`). Reiniciar la API.
 5. Desplegar API y Web.
 6. Verificar `/health` en Fly y el login web en Vercel (la respuesta devuelve `csrfToken` y 4 cookies de sesión). Probar también `/verify-email` desde el correo recibido.
-7. Generar el AAB firmado y subir a Play Console (ver `docs/runbooks/android-release.md`).
+7. Publicar la APK firmada en `apps/web/public/downloads/` y verificarla en `/apk`, `/terminos`, `/privacidad` y con SHA-256 (ver `docs/QA.md`). La publicación en Play Console queda documentada en `docs/runbooks/android-release.md` para una fase posterior.
+
+## Despliegue verificado de la release (2026-12-01)
+
+- API: `mode=deploy` en el run `46690624402` (commit `da920dd`), con `release_command` y migraciones idempotentes.
+- Verificación de producción: `mode=verify-prod` en el run `46691112561` (`/health` y `/health/ready` 200; `PRODUCTION_STATE` con `tabla_storage=1` e `indice_storage=1`).
+- QA en vivo: `mode=live-qa` en el run `46691113017` (`LIVE_QA_OK=13`).
+- QA de lanzamiento con datos sintéticos: `mode=market-qa` en el run `46690941882` (`MARKET_QA_OK`, limpieza por IDs y `LIMPIEZA_FINAL=gyms=3`).
+- Web: desplegada con `npx --yes vercel@67.0.0 deploy --prod --yes` **desde la raíz del repositorio**, deployment `dpl_A6VHHxWUGrtBjUorrojqzJnmWyzK`, alias `https://ludus-gym-plataforma.vercel.app`. Ejecutar la CLI desde `apps/web` falla porque el proyecto ya tiene configurado `apps/web` como Root Directory.
+- El workflow `Deploy web` de GitHub Actions sigue fallando con `The token provided via the --token option is not valid` (run `46480087597`); se usa la CLI local hasta corregir el secreto.
+- El pool de Prisma se amplía en tiempo de ejecución (`connection_limit=10`, `pool_timeout=20`) para cobros concurrentes; la URL del secreto no se modifica ni se imprime.
 
 ## Checklist de seguridad antes de vender
 
@@ -59,10 +69,11 @@ Rotar TODOS los secretos de `.env.example`. Nunca reutilizar los valores de desa
 - [x] Campos médicos cifrados (`medicalNotes`, `allergies`, `conditions`).
 - [x] Contraseñas iniciales de socios aleatorias y entregadas una sola vez al staff.
 - [x] AAB firmado mediante `LUDUS_RELEASE_*` (ver runbook).
-- [ ] Secretos rotados y fuera del repositorio (**responsable del cliente** antes de facturar).
+- [x] Secretos rotados y verificados por nombre/digest sin imprimir valores (run `46476967939`).
 - [ ] Backups automáticos de Supabase habilitados (**verificar en consola**).
 - [x] Verificación de correo obligatoria para STAFF y SOCIOS, con enlace de un solo uso y reenvío limitado.
 - [x] Pruebas de RBAC y build en CI en verde.
+- [x] QA de lanzamiento en producción con datos sintéticos y limpieza (run `46690941882`).
 
 ## Runbooks
 

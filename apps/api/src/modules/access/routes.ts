@@ -10,16 +10,51 @@ import { getCache } from '../../shared/redis.js'
 import { writeAudit } from '../../shared/audit.js'
 import { activeMembershipWhere, assertActiveGymMembership } from '../../shared/membership-scope.js'
 
-async function assertCapacity(gymId: string): Promise<void> {
-  const gym = await prisma.gym.findUnique({ where: { id: gymId } })
+type GrantResult = 'GRANTED' | 'OFFLINE_GRANTED'
+
+/**
+ * El aforo se decide y se registra en una sola transacción. El `FOR UPDATE`
+ * serializa las decisiones del mismo gimnasio para que dos socios distintos
+ * no puedan superar la capacidad al enviar check-ins en paralelo.
+ */
+async function grantAccessWithCapacity(
+  gymId: string,
+  data: {
+    memberId: string
+    qrBucket: bigint
+    result: GrantResult
+    offlineSynced: boolean
+    deviceId?: string
+    checkedBy?: string
+  },
+) {
   const startOfDay = new Date()
   startOfDay.setHours(0, 0, 0, 0)
-  const occupancy = await prisma.accessEvent.count({
-    where: { gymId, createdAt: { gte: startOfDay }, result: { in: ['GRANTED', 'OFFLINE_GRANTED'] } },
-  })
-  if (occupancy >= (gym?.capacity ?? Infinity)) {
-    throw new DomainError('CONFLICT', 'Aforo completo. Intenta en unos minutos', 409)
-  }
+
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<Array<{ capacity: number }>>`
+      SELECT capacity FROM gyms WHERE id = ${gymId}::uuid FOR UPDATE
+    `
+    const gym = rows[0]
+    if (!gym) throw new DomainError('NOT_FOUND', 'Gimnasio no encontrado', 404)
+
+    const occupancy = await tx.accessEvent.count({
+      where: {
+        gymId,
+        createdAt: { gte: startOfDay },
+        result: { in: ['GRANTED', 'OFFLINE_GRANTED'] },
+      },
+    })
+    if (occupancy >= gym.capacity) {
+      throw new DomainError('CONFLICT', 'Aforo completo. Intenta en unos minutos', 409)
+    }
+
+    return tx.accessEvent.create({ data: { gymId, ...data } })
+  }, { maxWait: 10_000, timeout: 30_000 })
+}
+
+function isDomainError(error: unknown): boolean {
+  return error instanceof DomainError
 }
 
 const verifySchema = z.object({ token: z.string().min(20) })
@@ -139,21 +174,17 @@ export async function registerAccessRoutes(app: FastifyInstance): Promise<void> 
       throw new DomainError('MEMBERSHIP_EXPIRED', 'La membresía venció. Renueva antes de dar acceso', 403)
     }
 
-    await assertCapacity(principal.gymId)
-
     try {
-      await prisma.accessEvent.create({
-        data: {
-          gymId: principal.gymId,
-          memberId: member.id,
-          qrBucket: BigInt(decoded.bucket),
-          result: decoded.offline ? 'OFFLINE_GRANTED' : 'GRANTED',
-          offlineSynced: decoded.offline,
-          deviceId: body.deviceId,
-          checkedBy: principal.id,
-        },
+      await grantAccessWithCapacity(principal.gymId, {
+        memberId: member.id,
+        qrBucket: BigInt(decoded.bucket),
+        result: decoded.offline ? 'OFFLINE_GRANTED' : 'GRANTED',
+        offlineSynced: decoded.offline,
+        deviceId: body.deviceId,
+        checkedBy: principal.id,
       })
-    } catch {
+    } catch (error) {
+      if (isDomainError(error)) throw error
       throw new DomainError('IDEMPOTENCY_REPLAY', 'Este QR ya fue usado', 409)
     }
     await getCache().publish(
@@ -189,24 +220,21 @@ export async function registerAccessRoutes(app: FastifyInstance): Promise<void> 
     if (!membership?.endDate || membership.endDate.getTime() < Date.now()) {
       throw new DomainError('MEMBERSHIP_EXPIRED', 'La membresía venció; puedes renovarla aquí mismo antes de dar acceso', 403)
     }
-    await assertCapacity(principal.gymId)
-
     // Los buckets QR son siempre positivos (Date.now()/30_000). Usamos un
     // espacio negativo con granularidad de milisegundos para que un check-in
     // manual nunca colisione con el constraint único (member, bucket, result).
     const bucket = -BigInt(Date.now())
     try {
-      await prisma.accessEvent.create({
-        data: {
-          gymId: principal.gymId,
-          memberId: member.id,
-          qrBucket: bucket,
-          result: 'GRANTED',
-          deviceId: body.notes ?? 'manual',
-          checkedBy: principal.id,
-        },
+      await grantAccessWithCapacity(principal.gymId, {
+        memberId: member.id,
+        qrBucket: bucket,
+        result: 'GRANTED',
+        offlineSynced: false,
+        deviceId: body.notes ?? 'manual',
+        checkedBy: principal.id,
       })
-    } catch {
+    } catch (error) {
+      if (isDomainError(error)) throw error
       throw new DomainError('IDEMPOTENCY_REPLAY', 'Este check-in ya fue registrado', 409)
     }
     reply.code(201)
