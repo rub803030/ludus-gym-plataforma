@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { DomainError } from '../errors/domain-error.js'
+import { verifyAccessToken } from '../jwt.js'
 
 const MUTATIONS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 // Rutas públicas que se crean a sí mismas: no hay sid/CSRF todavía.
@@ -35,10 +36,23 @@ export function signCsrf(secret: string, sessionId: string): string {
 export function csrfGuard() {
   return async (req: FastifyRequest, _reply: FastifyReply): Promise<void> => {
     if (!MUTATIONS.has(req.method)) return
-    // Solo las apps móvil declaradas usan Bearer; el navegador usa cookies
-    // y NO puede evadir CSRF añadiendo un header Authorization cualquiera.
-    if (req.headers['x-platform'] === 'mobile') return
     if (PUBLIC_MUTATIONS.has(req.url.split('?')[0] ?? '')) return
+    // Solo las apps móvil declaradas usan Bearer. Exigimos un access token
+    // válido y con claim platform=mobile: añadir el header no basta para
+    // evadir CSRF, y un token web tampoco sirve.
+    if (req.headers['x-platform'] === 'mobile') {
+      const authorization = req.headers.authorization
+      if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
+        throw new DomainError('FORBIDDEN', 'Se requiere sesión móvil', 403)
+      }
+      try {
+        const claims = verifyAccessToken(authorization.slice(7))
+        if (claims.platform !== 'mobile') throw new Error('plataforma inválida')
+      } catch {
+        throw new DomainError('FORBIDDEN', 'Sesión móvil inválida', 403)
+      }
+      return
+    }
     const token = req.headers['x-csrf-token']
     const sessionId = req.cookies['ludus_sid']
     if (typeof token !== 'string' || !sessionId) {

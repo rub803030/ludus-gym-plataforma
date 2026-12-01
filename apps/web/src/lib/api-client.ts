@@ -384,6 +384,11 @@ function normalizePlanResponse(raw: unknown, input?: Record<string, unknown>): P
   return normalizePlan({ ...asRecord(input), ...response })
 }
 
+async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export const api = {
   auth: {
     login(email: string, password: string): Promise<unknown> {
@@ -634,14 +639,52 @@ export const api = {
   },
 
   uploads: {
-    async presign(fileName: string, contentType: string): Promise<{ url: string; key: string }> {
+    async presign(input: {
+      fileName: string
+      mimeType: string
+      sizeBytes: number
+      magicBytes: string
+      sha256: string
+      purpose?: 'avatar' | 'receipt' | 'medical'
+    }): Promise<{ url: string; publicUrl: string; key: string; driver: string }> {
       const raw = asRecord(
         await apiFetch<unknown>('/api/uploads/presign', {
           method: 'POST',
-          body: JSON.stringify({ fileName, contentType }),
+          body: JSON.stringify({ purpose: 'avatar', ...input }),
         })
       )
-      return { url: asString(pick(raw, 'url', 'uploadUrl')), key: asString(pick(raw, 'key')) }
+      return {
+        url: asString(pick(raw, 'url', 'uploadUrl')),
+        publicUrl: asString(pick(raw, 'publicUrl')),
+        key: asString(pick(raw, 'key', 'objectKey')),
+        driver: asString(pick(raw, 'driver')),
+      }
+    },
+
+    async upload(
+      file: File,
+      purpose: 'avatar' | 'receipt' | 'medical' = 'avatar',
+    ): Promise<{ key: string; publicUrl: string }> {
+      const bytes = await file.arrayBuffer()
+      const head = new Uint8Array(bytes.slice(0, 4))
+      const signed = await api.uploads.presign({
+        fileName: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        magicBytes: Array.from(head, (byte) => byte.toString(16).padStart(2, '0')).join(''),
+        sha256: await sha256Hex(bytes),
+        purpose,
+      })
+      await apiFetch(signed.url, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: bytes,
+      })
+      return { key: signed.key, publicUrl: signed.publicUrl }
+    },
+
+    downloadUrl(key: string): string {
+      return apiUrl(`/api/uploads/files/${encodeURIComponent(key)}`)
     },
   },
 }

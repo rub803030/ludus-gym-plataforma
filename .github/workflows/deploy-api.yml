@@ -22,6 +22,7 @@ on:
           - inspect-fly-plan-api
           - set-storage-driver
           - live-qa
+          - market-qa
 
 jobs:
   deploy:
@@ -149,6 +150,13 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           flyctl ssh console --app ludus-gym-plataforma-api -C 'node apps/api/scripts/verify-live-api.mjs'
+
+      - name: QA de lanzamiento con datos sinteticos
+        if: inputs.mode == 'market-qa'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl ssh console --app ludus-gym-plataforma-api -C 'node apps/api/scripts/verify-market-readiness.mjs'
 
       - name: Comparar digests de candidatos S3
         if: inputs.mode == 'probe-s3-digests'

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { FastifyRequest } from 'fastify'
 import { csrfGuard, getCsrfSecret, signCsrf } from '../../src/shared/middleware/csrf.js'
+import { issueAccessToken } from '../../src/shared/jwt.js'
 
+process.env.JWT_ACCESS_SECRET ||= 'test-access-secret-1234567890abcdef'
 const guard = csrfGuard()
 
 function request(options: {
@@ -53,13 +55,34 @@ describe('protección CSRF', () => {
     ).resolves.toBeUndefined()
   })
 
-  it('exime solo a las apps móvil declaradas', async () => {
+  it('exime solo a las apps móvil con token válido', async () => {
+    const { token } = issueAccessToken({
+      sub: 'socio-qa',
+      role: 'MEMBER',
+      platform: 'mobile',
+      gymId: '11111111-1111-4111-8111-111111111111',
+    })
     await expect(
       guard(
-        request({ headers: { authorization: 'Bearer token', 'x-platform': 'mobile' } }),
+        request({ headers: { authorization: `Bearer ${token}`, 'x-platform': 'mobile' } }),
         {} as never,
       ),
     ).resolves.toBeUndefined()
+  })
+
+  it('no permite evadir CSRF con x-platform y un token web', async () => {
+    const { token } = issueAccessToken({
+      sub: 'staff-qa',
+      role: 'STAFF',
+      platform: 'web',
+      gymId: '11111111-1111-4111-8111-111111111111',
+    })
+    await expect(
+      guard(
+        request({ headers: { authorization: `Bearer ${token}`, 'x-platform': 'mobile' } }),
+        {} as never,
+      ),
+    ).rejects.toMatchObject({ status: 403 })
   })
 
   it('no permite evadir CSRF con solo un header Bearer', async () => {
