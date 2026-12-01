@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "cd ../.. && pnpm --filter @ludus/web build",
+  "buildCommand": "cd ../.. && pnpm --filter @ludus/shared build && pnpm --filter @ludus/web build",
   "outputDirectory": ".next",
   "headers": [
     {
